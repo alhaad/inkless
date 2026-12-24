@@ -1,0 +1,19 @@
+[package]
+name = "inkless-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Drop-in headless Inkscape CLI and AI agent vector toolkit"
+
+[[bin]]
+name = "inkless"
+path = "src/main.rs"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-font = { path = "../inkless-font" }
+inkless-svg = { path = "../inkless-svg" }
+inkless-render = { path = "../inkless-render" }
+inkless-actions = { path = "../inkless-actions" }
+inkless-dsl = { path = "../inkless-dsl" }
+inkless-mcp = { path = "../inkless-mcp" }

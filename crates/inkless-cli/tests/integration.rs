@@ -1,0 +1,277 @@
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+fn bin() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_inkless"))
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("inkless_it_{}_{}", name, std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn showcase_examples_eval_and_export() {
+    let out = temp_dir("showcase");
+    let root = workspace_root();
+
+    // 1. Badge logo -> SVG + PNG + PDF + Audit PNG
+    let status = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/01_badge_logo.ink").to_str().unwrap(),
+            "--strict",
+            "--out",
+            &format!(
+                "{},{},{}",
+                out.join("badge.svg").display(),
+                out.join("badge.png").display(),
+                out.join("badge.pdf").display()
+            ),
+            "--audit",
+            out.join("audit.png").to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let svg = fs::read_to_string(out.join("badge.svg")).unwrap();
+    assert!(svg.contains("inkscape:groupmode=\"layer\""));
+    let png = fs::read(out.join("badge.png")).unwrap();
+    assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
+    let pdf = fs::read(out.join("badge.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF-1.4"));
+    let audit = fs::read(out.join("audit.png")).unwrap();
+    assert_eq!(&audit[0..8], b"\x89PNG\r\n\x1a\n");
+
+    // 2. Architecture diagram
+    let status = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/02_architecture_diagram.ink")
+                .to_str()
+                .unwrap(),
+            "--strict",
+            "--out",
+            out.join("arch.png").to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    // 3. SVG surgery on existing Inkscape document
+    let status = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/04_svg_surgery.ink").to_str().unwrap(),
+            "--in",
+            root.join("examples/03_existing_inkscape_doc.svg")
+                .to_str()
+                .unwrap(),
+            "--strict",
+            "--out",
+            out.join("surgery.svg").to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let surgery_svg = fs::read_to_string(out.join("surgery.svg")).unwrap();
+    assert!(surgery_svg.contains("id=\"shape_a\""));
+    assert!(!surgery_svg.contains("id=\"shape_b\""));
+
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn drop_in_inkscape_flags_and_queries() {
+    let out = temp_dir("inkscape_flags");
+    let svg_in = workspace_root().join("examples/03_existing_inkscape_doc.svg");
+
+    // --query-all
+    let q = Command::new(bin())
+        .args([svg_in.to_str().unwrap(), "--query-all"])
+        .output()
+        .unwrap();
+    assert!(q.status.success());
+    let stdout = String::from_utf8(q.stdout).unwrap();
+    assert!(stdout.contains("panel,50,50,500,300"));
+    assert!(stdout.contains("shape_a,98.5,118.5,143,143"));
+    assert!(stdout.contains("accent_star,372,115,116,105"));
+
+    // --query-id + -X/-Y/-W/-H
+    let qid = Command::new(bin())
+        .args([
+            svg_in.to_str().unwrap(),
+            "--query-id=panel",
+            "-X",
+            "-Y",
+            "-W",
+            "-H",
+        ])
+        .output()
+        .unwrap();
+    assert!(qid.status.success());
+    let lines: Vec<String> = String::from_utf8(qid.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| s.trim().to_string())
+        .collect();
+    assert_eq!(lines, vec!["50", "50", "500", "300"]);
+
+    // --export-plain-svg strips Inkscape & Sodipodi namespaces
+    let plain_path = out.join("plain.svg");
+    let s = Command::new(bin())
+        .args([
+            svg_in.to_str().unwrap(),
+            "--export-plain-svg",
+            "-o",
+            plain_path.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(s.success());
+    let plain_svg = fs::read_to_string(&plain_path).unwrap();
+    assert!(!plain_svg.contains("sodipodi:"));
+    assert!(!plain_svg.contains("inkscape:"));
+
+    // --export-text-to-path converts <text> to <path>
+    let t2p_path = out.join("text2path.svg");
+    let s = Command::new(bin())
+        .args([
+            svg_in.to_str().unwrap(),
+            "--export-text-to-path",
+            "-o",
+            t2p_path.to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(s.success());
+    let t2p_svg = fs::read_to_string(&t2p_path).unwrap();
+    assert!(!t2p_svg.contains("<text"));
+    assert!(t2p_svg.contains("id=\"headline\""));
+
+    // --actions boolean union + export PNG
+    let act_png = out.join("act.png");
+    let actions = format!(
+        "select-by-id:shape_a,shape_b;path-union;export-area-drawing;export-filename:{};export-do",
+        act_png.display()
+    );
+    let s = Command::new(bin())
+        .args([
+            svg_in.to_str().unwrap(),
+            "--batch-process",
+            &format!("--actions={actions}"),
+        ])
+        .status()
+        .unwrap();
+    assert!(s.success());
+    let png = fs::read(&act_png).unwrap();
+    assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
+
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn strict_assert_and_lint_exit_codes() {
+    let out = temp_dir("exit_codes");
+
+    // Failing strict assertion exits with code 3 and writes no file
+    let bad_out = out.join("should_not_exist.svg");
+    let mut child = Command::new(bin())
+        .args(["eval", "--strict", "--out", bad_out.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"canvas(w=100, h=100)\na = rect(10, 10, 50, 50)\nassert bbox(\"a\").w == 999, \"wrong width\"\n")
+        .unwrap();
+    let res = child.wait_with_output().unwrap();
+    assert_eq!(res.status.code(), Some(3));
+    assert!(!bad_out.exists());
+
+    // Strict lint on broken SVG (dangling ref + duplicate ID) exits with code 2
+    let broken_svg = out.join("broken.svg");
+    fs::write(
+        &broken_svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+            <rect id="dup" x="10" y="10" width="20" height="20" fill="url(#missing_grad)"/>
+            <circle id="dup" cx="50" cy="50" r="10" fill="#000"/>
+        </svg>"##,
+    )
+    .unwrap();
+    let res = Command::new(bin())
+        .args(["lint", broken_svg.to_str().unwrap(), "--strict", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(res.status.code(), Some(2));
+    let stdout = String::from_utf8(res.stdout).unwrap();
+    assert!(stdout.contains("BROKEN_REF"));
+    assert!(stdout.contains("DUPLICATE_ID"));
+
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn mcp_stdio_end_to_end_session() {
+    let out = temp_dir("mcp_e2e");
+    let out_png = out.join("mcp_out.png");
+
+    let mut child = Command::new(bin())
+        .args(["mcp", "--root", out.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let requests = format!(
+        concat!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{}}}}\n",
+            "{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{{}}}}\n",
+            "{{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"eval\",\"arguments\":{{\"code\":\"canvas(w=200,h=100,bg=\\\"#ffffff\\\")\\nbox = rect(20,20,160,60,rx=10) | fill(\\\"#2563eb\\\")\\nassert inside(\\\"box\\\", canvas)\",\"out\":[\"{}\"]}}}}}}\n",
+            "{{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{{\"name\":\"inspect\",\"arguments\":{{\"mode\":\"query\"}}}}}}\n"
+        ),
+        out_png.display()
+    );
+
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(requests.as_bytes())
+        .unwrap();
+    drop(child.stdin.take());
+
+    let res = child.wait_with_output().unwrap();
+    assert!(res.status.success());
+    let stdout = String::from_utf8(res.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert!(lines[0].contains("inkless-mcp"));
+    assert!(lines[1].contains("\"eval\"") && lines[1].contains("\"export\""));
+    assert!(lines[2].contains("assertions_passed") && lines[2].contains(":1"));
+    assert!(!lines[2].contains("\"isError\":true"));
+    assert!(lines[3].contains("box,20,20,160,60"));
+    assert!(out_png.exists());
+    assert_eq!(&fs::read(&out_png).unwrap()[0..8], b"\x89PNG\r\n\x1a\n");
+
+    let _ = fs::remove_dir_all(&out);
+}

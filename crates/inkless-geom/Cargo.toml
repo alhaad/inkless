@@ -1,0 +1,6 @@
+[package]
+name = "inkless-geom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "2D geometry, Bezier curves, SVG path parsing, exact bounding boxes, booleans, and LPEs for inkless"

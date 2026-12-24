@@ -1,0 +1,11 @@
+[package]
+name = "inkless-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-GPU 4x4 SSAA rasterizer, SVG filter engine, PNG encoder, and PDF exporter for inkless"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-font = { path = "../inkless-font" }
+inkless-svg = { path = "../inkless-svg" }

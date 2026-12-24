@@ -1,0 +1,6 @@
+[package]
+name = "inkless-font"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency built-in vector font and text-to-path engine for inkless"

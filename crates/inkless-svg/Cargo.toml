@@ -1,0 +1,10 @@
+[package]
+name = "inkless-svg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SVG-native Inkscape-aware DOM, parser, serializer, and spatial linter for inkless"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-font = { path = "../inkless-font" }

@@ -1,0 +1,11 @@
+[package]
+name = "inkless-actions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless Inkscape --actions engine, geometry queries, and transactional sessions for inkless"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-font = { path = "../inkless-font" }
+inkless-svg = { path = "../inkless-svg" }

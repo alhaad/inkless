@@ -1,0 +1,122 @@
+{
+  "runs_per_task": 7,
+  "footprint": {
+    "inkless_binary_bytes": 1372704,
+    "inkless_binary_mb": 1.31,
+    "inkscape_version": "Inkscape 1.2.2 (b0a8486541, 2022-12-01)",
+    "inkscape_pkg_only_mb": 93.4,
+    "inkscape_shared_libs_count": 149,
+    "inkscape_bin_plus_so_mb": 140.9
+  },
+  "benchmarks": [
+    {
+      "task": "SVG -> PNG (600x400 + filter)",
+      "runs": 7,
+      "inkless_median_ms": 67.84,
+      "inkless_mean_ms": 68.11,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 489.69,
+      "inkscape_mean_ms": 487.3,
+      "inkscape_peak_rss_mb": 77.95,
+      "speedup": 7.2,
+      "rss_ratio": 6.4
+    },
+    {
+      "task": "SVG -> Vector PDF",
+      "runs": 7,
+      "inkless_median_ms": 6.56,
+      "inkless_mean_ms": 6.59,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 477.89,
+      "inkscape_mean_ms": 490.05,
+      "inkscape_peak_rss_mb": 79.15,
+      "speedup": 72.8,
+      "rss_ratio": 6.5
+    },
+    {
+      "task": "SVG -> Plain SVG",
+      "runs": 7,
+      "inkless_median_ms": 3.88,
+      "inkless_mean_ms": 4.26,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 475.39,
+      "inkscape_mean_ms": 488.43,
+      "inkscape_peak_rss_mb": 77.43,
+      "speedup": 122.5,
+      "rss_ratio": 6.4
+    },
+    {
+      "task": "Geometry query (--query-all)",
+      "runs": 7,
+      "inkless_median_ms": 4.89,
+      "inkless_mean_ms": 4.93,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 455.12,
+      "inkscape_mean_ms": 459.57,
+      "inkscape_peak_rss_mb": 77.25,
+      "speedup": 93.1,
+      "rss_ratio": 6.4
+    },
+    {
+      "task": "Text to Path (--export-text-to-path)",
+      "runs": 7,
+      "inkless_median_ms": 7.86,
+      "inkless_mean_ms": 8.42,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 519.76,
+      "inkscape_mean_ms": 521.4,
+      "inkscape_peak_rss_mb": 77.68,
+      "speedup": 66.1,
+      "rss_ratio": 6.4
+    },
+    {
+      "task": "Actions: boolean union + PNG",
+      "runs": 7,
+      "inkless_median_ms": 76.18,
+      "inkless_mean_ms": 79.92,
+      "inkless_peak_rss_mb": 12.22,
+      "inkscape_median_ms": 2577.65,
+      "inkscape_mean_ms": 2767.02,
+      "inkscape_peak_rss_mb": 112.92,
+      "speedup": 33.8,
+      "rss_ratio": 9.2
+    },
+    {
+      "task": "Multi-export (PNG + PDF + SVG)",
+      "runs": 7,
+      "inkless_median_ms": 81.38,
+      "inkless_mean_ms": 79.64,
+      "inkless_peak_rss_mb": 12.12,
+      "inkscape_median_ms": 548.14,
+      "inkscape_mean_ms": 534.71,
+      "inkscape_peak_rss_mb": 79.38,
+      "speedup": 6.7,
+      "rss_ratio": 6.5
+    },
+    {
+      "task": "DSL eval + asserts + PNG/PDF/Audit",
+      "runs": 7,
+      "inkless_median_ms": 190.87,
+      "inkless_mean_ms": 190.2,
+      "inkless_peak_rss_mb": 16.27
+    }
+  ],
+  "token_efficiency": [
+    {
+      "example": "01_badge_logo",
+      "dsl_bytes": 1487,
+      "svg_bytes": 3810,
+      "dsl_est_tokens": 372,
+      "svg_est_tokens": 953,
+      "reduction_x": 2.56
+    },
+    {
+      "example": "02_architecture_diagram",
+      "dsl_bytes": 2330,
+      "svg_bytes": 3186,
+      "dsl_est_tokens": 583,
+      "svg_est_tokens": 797,
+      "reduction_x": 1.37
+    }
+  ]
+}

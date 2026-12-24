@@ -1,0 +1,13 @@
+[package]
+name = "inkless-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Minimal 4-tool stdio MCP server for inkless"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-svg = { path = "../inkless-svg" }
+inkless-render = { path = "../inkless-render" }
+inkless-actions = { path = "../inkless-actions" }
+inkless-dsl = { path = "../inkless-dsl" }

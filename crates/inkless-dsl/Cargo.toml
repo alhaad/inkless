@@ -1,0 +1,12 @@
+[package]
+name = "inkless-dsl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Compact declarative and DOM-mutation vector DSL with spatial assertions for AI agents"
+
+[dependencies]
+inkless-geom = { path = "../inkless-geom" }
+inkless-font = { path = "../inkless-font" }
+inkless-svg = { path = "../inkless-svg" }
+inkless-actions = { path = "../inkless-actions" }
