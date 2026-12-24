@@ -7,7 +7,7 @@
 //! bounding-box overlays.
 
 use inkless_font::{text_to_outlined_polygons, TextAnchor};
-use inkless_geom::{rect_path, stroke_to_path, Path, Point, Rect, Subpath, Transform};
+use inkless_geom::{rect_path, stroke_to_nonzero_path, Path, Point, Rect, Subpath, Transform};
 use inkless_svg::{
     element_to_path, parse_svg_length, parse_svg_length_with_ref, Color, CssRule, Document,
     Element, FillRule, GradientDef, GradientStop, GradientUnits, Node, Paint, ResolvedStyle,
@@ -665,7 +665,7 @@ impl<'a> RenderCtx<'a> {
             } else {
                 Some(resolved.stroke_dasharray.as_slice())
             };
-            let stroke_local = stroke_to_path(
+            let stroke_local = stroke_to_nonzero_path(
                 local_path,
                 resolved.stroke_width,
                 resolved.stroke_linecap,

@@ -94,3 +94,25 @@ inkless eval examples/05_inkscape_dom_surgery.ink \
 | Before (`05_inkscape_source.svg`) | After (`05_inkscape_dom_surgery.ink`) |
 |---|---|
 | <img src="05_inkscape_before.png" alt="Before Inkscape DOM Surgery" width="100%" /> | <img src="05_inkscape_after.png" alt="After Inkscape DOM Surgery" width="100%" /> |
+
+---
+
+## 6. Political Map of India (Built on Base SVG Library: `maps/india_political`)
+
+**Base SVG:** [`library/maps/india_political.svg`](../library/maps/india_political.svg) · **Source:** [`06_india_political_map.ink`](06_india_political_map.ink) · **Render:** [`06_india_political_map.png`](06_india_political_map.png)
+
+- **Capabilities demonstrated:** One-line base library loading via `use_base("maps/india_political")` (authoritative **Survey of India 1:16M** vector boundaries with all 28 States and 8 Union Territories tagged with ISO 3166-2:IN IDs `IN-AN`..`IN-WB`), multi-selector styling (`select("#IN-HP, #IN-RJ, ...")`) with a verified 5-color non-adjacent atlas palette, ocean linear gradient & graticule, live `bbox("IN-...")` label placement with leader-line callouts for compact states & UTs, 8-point compass rose, legend, and 11 strict layout/WCAG/lint assertions (`lint=0`).
+
+```bash
+# Inspect available base SVGs
+inkless library list
+inkless library info maps/india_political
+
+# Render the styled Political Map of India at 144 DPI
+inkless eval examples/06_india_political_map.ink --strict \
+  --out examples/06_india_political_map.png --dpi 144
+```
+
+<p align="center">
+  <img src="06_india_political_map.png" alt="Political Map of India — Survey of India 1:16M Base SVG Styled with inkless" width="76%" />
+</p>

@@ -16,7 +16,7 @@ pub use bbox::Rect;
 pub use boolean::{boolean_op, BoolOp};
 pub use ops::{
     chamfer_corners, fillet_corners, mirror_symmetry, offset_path, powerstroke, simplify_path,
-    stroke_to_path, LineCap, LineJoin,
+    stroke_to_nonzero_path, stroke_to_path, LineCap, LineJoin,
 };
 pub use path::{Path, PathCmd, Subpath};
 pub use shapes::{

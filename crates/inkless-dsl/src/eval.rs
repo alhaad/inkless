@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use inkless_actions::{
     apply_world_transform, convert_element_to_path_in_place, duplicate_element_by_id,
-    element_local_path, element_visual_bbox, element_world_path, fmt_coord,
+    element_local_path, element_visual_bbox, element_world_path, fmt_coord, load_library_svg,
     rewrite_element_as_path, selection_visual_bbox, set_element_world_path, Session,
 };
 use inkless_geom::{
@@ -13,7 +13,7 @@ use inkless_geom::{
     regular_polygon_path, simplify_path, star_path, stroke_to_path as geom_stroke_to_path, BoolOp,
     LineJoin, Path, Point, Rect, Transform,
 };
-use inkless_svg::{Color, Element, LintIssue, LintSeverity, Node, Paint};
+use inkless_svg::{Color, Document, Element, LintIssue, LintSeverity, Node, Paint};
 
 use crate::ast::{BinOp, CallArg, Expr, Span, Stmt, UnaryOp};
 use crate::parser::parse_script;
@@ -589,6 +589,7 @@ impl<'a> Evaluator<'a> {
         match name {
             // ---- Document & Layer Commands ----
             "canvas" => self.fn_canvas(&args),
+            "use_base" => self.fn_use_base(&args),
             "layer" => self.fn_layer(&args),
             "group" => self.fn_group(&args),
             "end_group" => {
@@ -706,6 +707,25 @@ impl<'a> Evaluator<'a> {
             }
         }
 
+        Ok(Value::Canvas)
+    }
+
+    fn fn_use_base(&mut self, args: &EvaluatedArgs) -> Result<Value, String> {
+        let id = if let Some(v) = args.positional.first() {
+            as_string(v, "use_base id")?
+        } else if let Some(s) = args.named_str(&["id", "name"], "use_base")? {
+            s
+        } else {
+            return Err(
+                "use_base() requires a library item id (e.g. \"maps/india_political\")".to_string(),
+            );
+        };
+        let (_, raw) = load_library_svg(&id)?;
+        let doc =
+            Document::parse(&raw).map_err(|e| format!("failed to parse base SVG '{id}': {e}"))?;
+        self.session.restore_raw(doc, Vec::new());
+        self.active_layer_id = None;
+        self.group_stack.clear();
         Ok(Value::Canvas)
     }
 
@@ -1426,18 +1446,30 @@ impl<'a> Evaluator<'a> {
             .first()
             .ok_or_else(|| "select() requires a selector string".to_string())?;
         let query = as_string(sel, "select")?;
-        let trimmed = query.trim();
-        let ids = if let Some(id) = trimmed.strip_prefix('#') {
-            if self.session.document().find_by_id(id).is_some() {
-                vec![id.to_string()]
-            } else {
-                return Err(format!("select(): element '#{id}' not found"));
+        let mut ids = Vec::new();
+        let mut seen = HashSet::new();
+        for part in query.split(',') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
             }
-        } else if let Some(cls) = trimmed.strip_prefix('.') {
-            self.session.document().ids_by_class(cls)
-        } else {
-            self.session.document().ids_by_tag(trimmed)
-        };
+            let matched = if let Some(id) = trimmed.strip_prefix('#') {
+                if self.session.document().find_by_id(id).is_some() {
+                    vec![id.to_string()]
+                } else {
+                    return Err(format!("select(): element '#{id}' not found"));
+                }
+            } else if let Some(cls) = trimmed.strip_prefix('.') {
+                self.session.document().ids_by_class(cls)
+            } else {
+                self.session.document().ids_by_tag(trimmed)
+            };
+            for id in matched {
+                if seen.insert(id.clone()) {
+                    ids.push(id);
+                }
+            }
+        }
         Ok(Value::Elements {
             ids,
             explicit_id: true,

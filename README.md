@@ -26,6 +26,13 @@ Non-destructive surgical editing on an existing multi-layer Inkscape document ([
 |---|---|
 | <img src="examples/05_inkscape_before.png" alt="Before Inkscape DOM Surgery" width="100%" /> | <img src="examples/05_inkscape_after.png" alt="After Inkscape DOM Surgery" width="100%" /> |
 
+### Base SVG Library: Authoritative Maps & Templates ([`library/`](library/README.md))
+Build choropleths, atlases, and annotated graphics directly on top of curated, semantically tagged base SVGs with one line (`use_base("maps/india_political")` or `library:maps/india_political`). Starting with the official **Survey of India 1:16M** Political Map of India (all 28 States + 8 Union Territories tagged with ISO 3166-2:IN IDs `IN-AN`..`IN-WB`), styled and labeled via [`06_india_political_map.ink`](examples/06_india_political_map.ink):
+
+<p align="center">
+  <img src="examples/06_india_political_map.png" alt="Political Map of India — Official Survey of India 1:16M Base SVG Styled with inkless" width="66%" />
+</p>
+
 ### 2×2 Diagnostic Visual Audit Sheet (`--audit`)
 Built-in 4-quadrant visual verification (Rendered, Wireframe, Bounds & IDs, Lint Heatmap) for vision-capable AI agents ([`01_celestial_astrolabe_audit.png`](examples/01_celestial_astrolabe_audit.png)):
 
@@ -33,7 +40,7 @@ Built-in 4-quadrant visual verification (Rendered, Wireframe, Bounds & IDs, Lint
   <img src="examples/01_celestial_astrolabe_audit.png" alt="Celestial Astrolabe 2x2 Visual Audit Sheet" width="76%" />
 </p>
 
-See [`examples/README.md`](examples/README.md) for the full gallery and exact reproduction commands.
+See [`examples/README.md`](examples/README.md) and [`library/README.md`](library/README.md) for the full gallery, catalog, and exact reproduction commands.
 
 ---
 

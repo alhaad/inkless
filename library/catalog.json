@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "description": "Curated library of clean, semantically tagged base SVGs designed to be styled, annotated, and composed with inkless.",
+  "items": [
+    {
+      "id": "maps/india_political",
+      "title": "Political Map of India (Survey of India 1:16M)",
+      "category": "maps",
+      "path": "maps/india_political.svg",
+      "width": 800,
+      "height": 900,
+      "regions": 36,
+      "source": "Survey of India — Outline Map of India with State Boundaries (Scale 1:16M, surveyofindia.gov.in)",
+      "attribution": "Derived from official Survey of India 1:16M Outline Map with State Boundaries (https://surveyofindia.gov.in).",
+      "tags": [
+        "india",
+        "map",
+        "political",
+        "choropleth",
+        "iso-3166-2",
+        "survey-of-india",
+        "states",
+        "union-territories"
+      ],
+      "id_schema": "ISO 3166-2:IN (IN-AN .. IN-WB) for all 28 States and 8 Union Territories, plus #ocean_bg and #india_border",
+      "layers": [
+        "layer_backdrop",
+        "layer_states",
+        "layer_national_border"
+      ]
+    }
+  ]
+}

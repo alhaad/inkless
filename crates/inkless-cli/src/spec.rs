@@ -10,18 +10,19 @@ pub const HELP_TEXT: &str = "\
 inkless — headless Inkscape-compatible vector engine & AI agent SVG toolkit
 
 USAGE (Agent Subcommands):
-  inkless eval [script.ink] [--in in.svg] [--strict|--no-strict] [--out a.svg,b.png]
+  inkless eval [script.ink] [--in in.svg|library:<id>] [--strict|--no-strict] [--out a.svg,b.png]
                [--plain] [--optimized] [--audit audit.png] [--dpi 96] [--json]
-  inkless actions <in.svg> --actions \"...\" [-o out.svg] [--plain] [--optimized] [--dpi 96]
-  inkless inspect <in.svg> [--id ID] [--query-all] [--layers] [--json]
-  inkless lint <in.svg> [--json] [--strict]
-  inkless convert <in.svg> -o a.png,b.pdf,c.svg [--plain] [--optimized] [--area page|drawing]
+  inkless actions <in.svg|library:<id>> --actions \"...\" [-o out.svg] [--plain] [--optimized] [--dpi 96]
+  inkless inspect <in.svg|library:<id>> [--id ID] [--query-all] [--layers] [--json]
+  inkless lint <in.svg|library:<id>> [--json] [--strict]
+  inkless convert <in.svg|library:<id>> -o a.png,b.pdf,c.svg [--plain] [--optimized] [--area page|drawing]
                   [--dpi 96] [--width W] [--height H] [--bg COLOR] [--text-to-path] [--audit out.png]
+  inkless library list [--category CAT] [--json] | info <id> [--json]
   inkless spec
   inkless mcp [--root <dir>]
 
 USAGE (Drop-in Headless Inkscape Mode):
-  inkless <in.svg|-> [-o path] [--export-type=png,pdf,svg] [--export-plain-svg]
+  inkless <in.svg|library:<id>|-> [-o path] [--export-type=png,pdf,svg] [--export-plain-svg]
           [--export-optimized-svg] [--export-area-page|--export-area-drawing|--export-area=x0:y0:x1:y1]
           [--export-id=ID] [--export-id-only] [--export-dpi=N|-d N] [-w W] [-h H]
           [--export-background=COLOR|-b COLOR] [--export-background-opacity=0..1|-y N]
@@ -34,14 +35,14 @@ EXIT CODES:
   2  `lint --strict` found Error-level lint issues
   3  `eval --strict` assertion failure (document rolled back)";
 
-/// Ultra-compact (~450-token) cheat sheet optimized for LLM context windows.
+/// Ultra-compact (~480-token) cheat sheet optimized for LLM context windows.
 pub const SPEC_TEXT: &str = r##"# inkless spec (zero-GPU SVG / Inkscape engine)
 
 ## 1. inkless DSL (`inkless eval` / MCP `eval.code`)
 Comments: `#` or `//`. Pipe chains: `expr | op(...) | op(...)`.
 Setup:
-  canvas(w, h, bg="#fff")       layer("Name", id="l1")
-  group("Name") ... end_group() fit_canvas(pad=0)
+  canvas(w, h, bg="#fff")       use_base("maps/india_political")  # load from Base SVG Library
+  layer("Name", id="l1")        group("Name") ... end_group()     fit_canvas(pad=0)
   swatch("brand", "#2563eb")    # use via "$brand"
   linear_grad("g1", x1=0, y1=0, x2=1, y2=0, stops=[(0,"#fff"),(1,"$brand")])
   radial_grad("r1", cx=0.5, cy=0.5, r=0.5, stops=[(0,"#fff"),(1,"$brand")])
@@ -84,8 +85,9 @@ Assertions (strict mode rolls back on failure; CLI exit code 3):
   export-area-page|drawing | export-area:x0:y0:x1:y1 | export-dpi:96 | export-id:id | export-id-only
   export-background:#fff | export-text-to-path | export-do
 
-## 3. CLI & MCP
-  CLI: eval | actions | inspect | lint [--strict] | convert -o a.png,b.pdf,c.svg | spec | mcp [--root DIR]
+## 3. CLI, Base Library & MCP
+  CLI: eval | actions | inspect | lint [--strict] | convert -o a.png,b.pdf,c.svg | library list|info | spec | mcp [--root DIR]
+  Base SVGs: `library:<id>` in CLI/MCP input paths or `use_base("<id>")` in DSL (e.g. `maps/india_political`)
   Drop-in: inkless in.svg -o out.png --export-type=png,pdf --export-plain-svg --query-all --actions="..."
   MCP (4 tools): eval(code/actions/load/out/preview/audit) | inspect(mode/id/format) | tx(op) | export(paths/inline_png/audit_size)
 "##;

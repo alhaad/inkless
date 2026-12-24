@@ -311,3 +311,105 @@ fn mcp_stdio_end_to_end_session() {
 
     let _ = fs::remove_dir_all(&out);
 }
+
+#[test]
+fn base_svg_library_end_to_end() {
+    let out = temp_dir("library_e2e");
+    let root = workspace_root();
+
+    // 1. `inkless library list --json` and `inkless library info maps/india_political`
+    let ls = Command::new(bin())
+        .args(["library", "list", "--json"])
+        .output()
+        .unwrap();
+    assert!(ls.status.success());
+    let ls_out = String::from_utf8(ls.stdout).unwrap();
+    assert!(ls_out.contains("maps/india_political"));
+    assert!(ls_out.contains("\"regions\":36"));
+
+    let info = Command::new(bin())
+        .args(["library", "info", "maps/india_political"])
+        .output()
+        .unwrap();
+    assert!(info.status.success());
+    let info_out = String::from_utf8(info.stdout).unwrap();
+    assert!(info_out.contains("use_base(\"maps/india_political\")"));
+    assert!(info_out.contains("library:maps/india_political"));
+
+    // 2. Drop-in query via `library:maps/india_political`
+    let q = Command::new(bin())
+        .args([
+            "library:maps/india_political",
+            "--query-id=IN-MH",
+            "-W",
+            "-H",
+        ])
+        .output()
+        .unwrap();
+    assert!(q.status.success());
+    let q_lines: Vec<String> = String::from_utf8(q.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| s.trim().to_string())
+        .collect();
+    assert_eq!(q_lines.len(), 2);
+    assert!(q_lines[0].parse::<f64>().unwrap() > 100.0);
+
+    // 3. `inkless eval examples/06_india_political_map.ink --strict` (uses `use_base(...)`)
+    let map_svg = out.join("india_map.svg");
+    let map_png = out.join("india_map.png");
+    let eval_out = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/06_india_political_map.ink")
+                .to_str()
+                .unwrap(),
+            "--strict",
+            "--out",
+            &format!("{},{}", map_svg.display(), map_png.display()),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        eval_out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&eval_out.stderr)
+    );
+    let svg_str = fs::read_to_string(&map_svg).unwrap();
+    assert!(svg_str.contains("id=\"IN-LA\""));
+    assert!(svg_str.contains("id=\"IN-AN\""));
+    assert!(svg_str.contains("POLITICAL MAP OF INDIA"));
+    assert_eq!(&fs::read(&map_png).unwrap()[0..8], b"\x89PNG\r\n\x1a\n");
+
+    // 4. Sandboxed MCP session can still load `library:maps/india_political` safely
+    let mut child = Command::new(bin())
+        .args(["mcp", "--root", out.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let reqs = concat!(
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"tx\",\"arguments\":{\"op\":\"load\",\"path\":\"library:maps/india_political\"}}}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"inspect\",\"arguments\":{\"mode\":\"summary\",\"id\":\"IN-DL\"}}}\n"
+    );
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(reqs.as_bytes())
+        .unwrap();
+    drop(child.stdin.take());
+    let mcp_res = child.wait_with_output().unwrap();
+    assert!(mcp_res.status.success());
+    let mcp_out = String::from_utf8(mcp_res.stdout).unwrap();
+    assert!(!mcp_out.contains("\"isError\":true"), "mcp_out={mcp_out}");
+    assert!(
+        mcp_out.contains("ok") && mcp_out.contains("true"),
+        "mcp_out={mcp_out}"
+    );
+    assert!(mcp_out.contains("IN-DL"), "mcp_out={mcp_out}");
+
+    let _ = fs::remove_dir_all(&out);
+}

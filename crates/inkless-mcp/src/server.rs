@@ -7,7 +7,8 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
 use inkless_actions::{
-    format_query_all, run_actions, ActionExportArea, ExportFormat, ExportRequest, Session,
+    format_query_all, load_library_svg, run_actions, strip_library_prefix, ActionExportArea,
+    ExportFormat, ExportRequest, Session,
 };
 use inkless_dsl::{eval_script, EvalOptions};
 use inkless_svg::{Color, Document, LintIssue, LintSeverity, Rect, SvgFormat};
@@ -478,10 +479,7 @@ impl McpServer {
                 let doc = if let Some(svg) = args.get("svg").and_then(JsonValue::as_str) {
                     Document::parse(svg)?
                 } else if let Some(path) = args.get("path").and_then(JsonValue::as_str) {
-                    let resolved = self.policy.resolve_read(path)?;
-                    let raw = fs::read_to_string(&resolved)
-                        .map_err(|e| format!("failed to read '{}': {e}", resolved.display()))?;
-                    Document::parse(&raw)?
+                    load_document(path, &self.policy)?
                 } else {
                     return Err("tx op='load' requires 'path' or 'svg'".to_string());
                 };
@@ -789,7 +787,7 @@ pub fn tools_schema_json() -> JsonValue {
                 ("code", prop_type("string", "inkless DSL script")),
                 ("actions", prop_type("string", "Inkscape --actions string")),
                 ("strict", prop_type("boolean", "Rollback on assert fail (default true)")),
-                ("load", prop_type("string", "SVG path or inline <svg> to load first")),
+                ("load", prop_type("string", "SVG path, library:<id>, or inline <svg> to load first")),
                 ("out", prop_str_array("Output file paths (.svg/.png/.pdf)")),
                 ("audit", prop_type("boolean", "Attach 2x2 audit PNG")),
                 ("preview", prop_type("boolean", "Attach preview PNG")),
@@ -827,7 +825,7 @@ pub fn tools_schema_json() -> JsonValue {
                     ),
                 ),
                 ("name", prop_type("string", "Checkpoint name")),
-                ("path", prop_type("string", "SVG file path")),
+                ("path", prop_type("string", "SVG file path or library:<id>")),
                 ("svg", prop_type("string", "Inline SVG string")),
                 ("width", prop_type("number", "Reset width")),
                 ("height", prop_type("number", "Reset height")),
@@ -912,6 +910,9 @@ fn prop_str_array(desc: &str) -> JsonValue {
 fn load_document(source: &str, policy: &PathPolicy) -> Result<Document, String> {
     if source.trim_start().starts_with('<') {
         Document::parse(source)
+    } else if let Some(lib_id) = strip_library_prefix(source) {
+        let (_, raw) = load_library_svg(lib_id)?;
+        Document::parse(&raw)
     } else {
         let resolved = policy.resolve_read(source)?;
         let raw = fs::read_to_string(&resolved)

@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod dom_ops;
+pub mod library;
 pub mod session;
 
 pub use actions::{run_actions, ActionOutput};
@@ -11,6 +12,11 @@ pub use dom_ops::{
     convert_element_to_path_in_place, duplicate_element_by_id, element_context, element_local_path,
     element_visual_bbox, element_world_path, fmt_coord, format_query_all, rewrite_element_as_path,
     selection_visual_bbox, set_element_world_path, ElementContext,
+};
+pub use library::{
+    find_library_dir, find_library_entry, list_library_entries, load_library_svg,
+    normalize_library_id, resolve_input_path, resolve_library_svg, strip_library_prefix,
+    LibraryEntry,
 };
 pub use session::{ActionExportArea, ExportConfig, ExportFormat, ExportRequest, Session};
 

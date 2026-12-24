@@ -5,7 +5,8 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use inkless_actions::{
-    fmt_coord, format_query_all, run_actions, ActionExportArea, ExportRequest, Session,
+    find_library_entry, fmt_coord, format_query_all, list_library_entries, resolve_input_path,
+    run_actions, ActionExportArea, ExportRequest, LibraryEntry, Session,
 };
 use inkless_dsl::{eval_script, EvalOptions};
 use inkless_mcp::{
@@ -15,7 +16,7 @@ use inkless_svg::{Color, Document, LintSeverity, Rect};
 
 use crate::inkscape::read_input_svg;
 
-/// `inkless eval [script.ink] [--in input.svg] [--strict | --no-strict] [--out a.svg,b.png,c.pdf] [--plain] [--optimized] [--audit audit.png] [--dpi 96] [--json]`
+/// `inkless eval [script.ink] [--in input.svg|library:<id>] [--strict | --no-strict] [--out a.svg,b.png,c.pdf] [--plain] [--optimized] [--audit audit.png] [--dpi 96] [--json]`
 pub fn run_eval(
     args: &[String],
     stdin_bytes: Option<&[u8]>,
@@ -90,7 +91,11 @@ pub fn run_eval(
 
     let mut session = match in_svg {
         Some(ref path) => {
-            let raw = match fs::read_to_string(path) {
+            let resolved = match resolve_input_path(path) {
+                Ok(p) => p,
+                Err(e) => return fail(err, &e, 1),
+            };
+            let raw = match fs::read_to_string(&resolved) {
                 Ok(s) => s,
                 Err(e) => return fail(err, &format!("failed to read '{path}': {e}"), 1),
             };
@@ -946,4 +951,189 @@ fn round4(v: f64) -> f64 {
 fn fail(err: &mut dyn Write, msg: &str, code: i32) -> i32 {
     let _ = writeln!(err, "error: {msg}");
     code
+}
+
+/// `inkless library list [--category CAT] [--json]`
+/// `inkless library info <id> [--json]`
+pub fn run_library(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let sub = args.first().map(String::as_str).unwrap_or("list");
+    let rest = if args.is_empty() { &[][..] } else { &args[1..] };
+
+    match sub {
+        "list" | "ls" => {
+            let mut category: Option<String> = None;
+            let mut json_mode = false;
+            let mut i = 0usize;
+            while i < rest.len() {
+                let (flag, inline) = split_long_flag(&rest[i]);
+                match flag {
+                    "--json" => json_mode = true,
+                    "--category" | "-c" => {
+                        if let Some(v) = inline {
+                            category = Some(v.to_string());
+                        } else if i + 1 < rest.len() {
+                            i += 1;
+                            category = Some(rest[i].clone());
+                        } else {
+                            return fail(err, "missing value for --category", 1);
+                        }
+                    }
+                    other => {
+                        return fail(
+                            err,
+                            &format!("unrecognized option '{other}' for library list"),
+                            1,
+                        );
+                    }
+                }
+                i += 1;
+            }
+
+            let mut entries = match list_library_entries() {
+                Ok(e) => e,
+                Err(e) => return fail(err, &e, 1),
+            };
+            if let Some(ref cat) = category {
+                entries.retain(|e| e.category.eq_ignore_ascii_case(cat));
+            }
+
+            if json_mode {
+                let obj = JsonValue::object(vec![
+                    ("count", JsonValue::from(entries.len())),
+                    (
+                        "items",
+                        JsonValue::Array(entries.iter().map(library_entry_json).collect()),
+                    ),
+                ]);
+                let _ = writeln!(out, "{}", obj.to_json_string());
+            } else if entries.is_empty() {
+                let _ = writeln!(out, "(no base SVGs found)");
+            } else {
+                for e in &entries {
+                    let dims = match (e.width, e.height) {
+                        (Some(w), Some(h)) => {
+                            format!("{}x{}", fmt_coord(w, 2), fmt_coord(h, 2))
+                        }
+                        _ => "-".to_string(),
+                    };
+                    let regions = e
+                        .regions
+                        .map(|n| format!(" ({n} regions)"))
+                        .unwrap_or_default();
+                    let _ = writeln!(
+                        out,
+                        "{:<24} {:<8} {}{}  {}",
+                        e.id, e.category, dims, regions, e.title
+                    );
+                }
+            }
+            0
+        }
+        "info" | "show" => {
+            let mut id: Option<String> = None;
+            let mut json_mode = false;
+            for arg in rest {
+                match arg.as_str() {
+                    "--json" => json_mode = true,
+                    other if other.starts_with('-') => {
+                        return fail(
+                            err,
+                            &format!("unrecognized option '{other}' for library info"),
+                            1,
+                        );
+                    }
+                    pos => {
+                        if id.is_none() {
+                            id = Some(pos.to_string());
+                        } else {
+                            return fail(
+                                err,
+                                &format!("unexpected argument '{pos}' for library info"),
+                                1,
+                            );
+                        }
+                    }
+                }
+            }
+            let Some(target) = id else {
+                return fail(err, "usage: inkless library info <id> [--json]", 1);
+            };
+            let entry = match find_library_entry(&target) {
+                Ok(e) => e,
+                Err(e) => return fail(err, &e, 1),
+            };
+            if json_mode {
+                let _ = writeln!(out, "{}", library_entry_json(&entry).to_json_string());
+            } else {
+                let _ = writeln!(out, "id:          {}", entry.id);
+                let _ = writeln!(out, "title:       {}", entry.title);
+                let _ = writeln!(out, "category:    {}", entry.category);
+                let _ = writeln!(out, "path:        {}", entry.path.display());
+                if let (Some(w), Some(h)) = (entry.width, entry.height) {
+                    let _ = writeln!(out, "dimensions:  {}x{}", fmt_coord(w, 2), fmt_coord(h, 2));
+                }
+                if let Some(n) = entry.regions {
+                    let _ = writeln!(out, "regions:     {n}");
+                }
+                if let Some(ref s) = entry.source {
+                    let _ = writeln!(out, "source:      {s}");
+                }
+                if let Some(ref schema) = entry.id_schema {
+                    let _ = writeln!(out, "id_schema:   {schema}");
+                }
+                if !entry.layers.is_empty() {
+                    let _ = writeln!(out, "layers:      {}", entry.layers.join(", "));
+                }
+                if !entry.tags.is_empty() {
+                    let _ = writeln!(out, "tags:        {}", entry.tags.join(", "));
+                }
+                let _ = writeln!(out, "dsl:         use_base(\"{}\")", entry.id);
+                let _ = writeln!(out, "cli_ref:     library:{}", entry.id);
+            }
+            0
+        }
+        other => fail(
+            err,
+            &format!("unknown library subcommand '{other}' (expected 'list' or 'info')"),
+            1,
+        ),
+    }
+}
+
+fn library_entry_json(e: &LibraryEntry) -> JsonValue {
+    let mut fields = vec![
+        ("id".to_string(), JsonValue::from(e.id.as_str())),
+        ("title".to_string(), JsonValue::from(e.title.as_str())),
+        ("category".to_string(), JsonValue::from(e.category.as_str())),
+        ("rel_path".to_string(), JsonValue::from(e.rel_path.as_str())),
+        (
+            "path".to_string(),
+            JsonValue::from(e.path.to_string_lossy().as_ref()),
+        ),
+    ];
+    if let (Some(w), Some(h)) = (e.width, e.height) {
+        fields.push((
+            "dimensions".to_string(),
+            JsonValue::Array(vec![JsonValue::from(round4(w)), JsonValue::from(round4(h))]),
+        ));
+    }
+    if let Some(r) = e.regions {
+        fields.push(("regions".to_string(), JsonValue::from(r)));
+    }
+    if let Some(ref s) = e.source {
+        fields.push(("source".to_string(), JsonValue::from(s.as_str())));
+    }
+    if let Some(ref a) = e.attribution {
+        fields.push(("attribution".to_string(), JsonValue::from(a.as_str())));
+    }
+    if let Some(ref schema) = e.id_schema {
+        fields.push(("id_schema".to_string(), JsonValue::from(schema.as_str())));
+    }
+    if !e.layers.is_empty() {
+        fields.push(("layers".to_string(), str_array(&e.layers)));
+    }
+    if !e.tags.is_empty() {
+        fields.push(("tags".to_string(), str_array(&e.tags)));
+    }
+    JsonValue::Object(fields)
 }

@@ -6,7 +6,9 @@ mod spec;
 
 use std::io::{self, Write};
 
-use commands::{run_actions_cmd, run_convert, run_eval, run_inspect, run_lint, run_mcp};
+use commands::{
+    run_actions_cmd, run_convert, run_eval, run_inspect, run_library, run_lint, run_mcp,
+};
 use inkscape::run_inkscape_mode;
 use spec::{HELP_TEXT, SPEC_TEXT};
 
@@ -42,6 +44,7 @@ pub fn run_cli(
         "inspect" => run_inspect(&args[1..], stdin_bytes, out, err),
         "lint" => run_lint(&args[1..], stdin_bytes, out, err),
         "convert" => run_convert(&args[1..], stdin_bytes, out, err),
+        "library" => run_library(&args[1..], out, err),
         "spec" => {
             let _ = write!(out, "{SPEC_TEXT}");
             0

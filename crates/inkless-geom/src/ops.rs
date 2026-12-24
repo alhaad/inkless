@@ -155,6 +155,64 @@ pub fn stroke_to_path(
     union_polygon_rings(&pieces)
 }
 
+/// Fast O(N) stroke expansion returning consistently-oriented closed stroke pieces suitable for
+/// `FillRule::NonZero` rasterization without running planar boolean union.
+pub fn stroke_to_nonzero_path(
+    path: &Path,
+    width: f64,
+    cap: LineCap,
+    join: LineJoin,
+    miter_limit: f64,
+    dash: Option<&[f64]>,
+    tolerance: f64,
+) -> Path {
+    if width <= 0.0 || !width.is_finite() || path.is_empty() {
+        return Path::new();
+    }
+
+    let half_w = width * 0.5;
+    let tol = tolerance.max(1e-4);
+    let ml = miter_limit.max(1.0);
+
+    let flat = path.flatten(tol);
+    let stroked_subpaths = match dash {
+        Some(pattern) => apply_dash_pattern(&flat, pattern),
+        None => flat,
+    };
+
+    let mut pieces: Vec<Vec<Point>> = Vec::new();
+    for sp in &stroked_subpaths {
+        build_stroke_pieces(sp, half_w, cap, join, ml, tol, &mut pieces);
+    }
+
+    let mut out = Path::new();
+    for mut ring in pieces {
+        if ring.len() < 3 {
+            continue;
+        }
+        // Guarantee consistent positive signed area so overlapping pieces sum to winding >= 1.
+        let mut area2 = 0.0;
+        let n = ring.len();
+        for i in 0..n {
+            let a = ring[i];
+            let b = ring[(i + 1) % n];
+            area2 += a.x * b.y - b.x * a.y;
+        }
+        if area2.abs() <= 1e-12 {
+            continue;
+        }
+        if area2 < 0.0 {
+            ring.reverse();
+        }
+        out.move_to(ring[0]);
+        for &pt in &ring[1..] {
+            out.line_to(pt);
+        }
+        out.close();
+    }
+    out
+}
+
 /// Offsets a path outward (`delta > 0`) or inward (`delta < 0`).
 ///
 /// For closed paths, computes the exact Minkowski outset (`Union(P, stroke(∂P, 2*delta))`) or

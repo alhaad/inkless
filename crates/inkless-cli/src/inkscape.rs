@@ -563,7 +563,9 @@ pub(crate) fn read_input_svg(
         return Ok(buf);
     }
 
-    let path = input
-        .ok_or_else(|| "missing input SVG file (pass <file.svg> or - / --pipe)".to_string())?;
-    fs::read_to_string(path).map_err(|e| format!("failed to read '{path}': {e}"))
+    let path = input.ok_or_else(|| {
+        "missing input SVG file (pass <file.svg>, library:<id>, or - / --pipe)".to_string()
+    })?;
+    let resolved = inkless_actions::resolve_input_path(path)?;
+    fs::read_to_string(&resolved).map_err(|e| format!("failed to read '{path}': {e}"))
 }
