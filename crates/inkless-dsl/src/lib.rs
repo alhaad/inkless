@@ -289,4 +289,27 @@ mod tests {
         assert!(err.contains("inside check failed"), "err={err}");
         assert_eq!(session.document(), &snap);
     }
+
+    #[test]
+    fn repeat_and_clip_pipe_operators() {
+        let mut session = Session::new(Document::new(200.0, 200.0));
+        let script = r##"
+            canvas(200, 200)
+            ticks = line(100, 20, 100, 32) | stroke("#0f172a", width=2) | repeat_radial(12, 100, 100)
+            bars = rect(10, 10, 8, 8) | fill("#2563eb") | repeat_linear(4, 20, 0)
+            masked = circle(100, 100, 60) | fill("#f59e0b") | clip(rect(50, 50, 100, 100))
+            assert inside("masked", canvas)
+        "##;
+        let report = eval_script(&mut session, script, EvalOptions { strict: true }).unwrap();
+        assert_eq!(report.assertions_passed, 1);
+        // 12 radial ticks + 4 linear bars + 1 masked circle = 17 created drawable elements
+        // (inline clip rect must be cleaned up from canvas and placed into <defs><clipPath>)
+        assert_eq!(report.created_ids.len(), 17);
+        let doc = session.document();
+        let masked = doc.find_by_id("masked").unwrap();
+        let clip_attr = masked.attr("clip-path").expect("clip-path must be set");
+        assert!(clip_attr.starts_with("url(#__clip"));
+        let clip_id = clip_attr.trim_start_matches("url(#").trim_end_matches(')');
+        assert!(!doc.resolve_clip_paths(clip_id).is_empty());
+    }
 }

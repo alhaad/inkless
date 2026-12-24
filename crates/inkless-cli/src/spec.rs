@@ -60,9 +60,10 @@ DOM surgery & Pipes:
   | opacity(0.8) | set(attr="val") | blur(2) | shadow(dx=0, dy=4, blur=8, color="#0004")
   | translate(dx, dy) | scale(sx[, sy]) | rotate(deg) | flip_x() | flip_y()
   | align(canvas|"#id", h="left|center|right", v="top|center|bottom", pad=0)
-  | union(s) | diff(s) | intersect(s) | xor(s)   (inline shape cleaned up; "#id" kept)
+  | union(s) | diff(s) | intersect(s) | xor(s) | clip(s)   (inline shape cleaned up; "#id" kept)
   | to_path() | stroke_to_path() | fillet(r) | chamfer(d) | offset(d)
   | simplify(tol) | mirror(axis="x|y", fuse=true) | powerstroke([(t,w),...])
+  | repeat_radial(n, cx, cy[, step]) | repeat_linear(n, dx, dy)
 
 Assertions (strict mode rolls back on failure; CLI exit code 3):
   bbox("id").{x,y,w,h,max_x,max_y,cx,cy}   canvas.{w,h}

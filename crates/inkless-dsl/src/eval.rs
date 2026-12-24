@@ -1574,6 +1574,11 @@ impl<'a> Evaluator<'a> {
             return Ok(Value::Elements { ids, explicit_id });
         }
 
+        if op_name == "clip" {
+            self.pipe_clip(&ids, raw_args)?;
+            return Ok(Value::Elements { ids, explicit_id });
+        }
+
         let args = self.eval_args(raw_args)?;
 
         match op_name {
@@ -2223,6 +2228,93 @@ impl<'a> Evaluator<'a> {
                 }
             }
 
+            "repeat_radial" => {
+                let count_f = args
+                    .positional
+                    .first()
+                    .map(|v| as_number(v, "repeat_radial count"))
+                    .transpose()?
+                    .or(args.named_num(&["count", "n"], "repeat_radial")?)
+                    .ok_or_else(|| {
+                        "repeat_radial() requires count, cx, cy (and optional step)".to_string()
+                    })?;
+                let count = count_f.round() as usize;
+                if count == 0 {
+                    return Err("repeat_radial() count must be >= 1".to_string());
+                }
+                let cx = args
+                    .positional
+                    .get(1)
+                    .map(|v| as_number(v, "repeat_radial cx"))
+                    .transpose()?
+                    .or(args.named_num(&["cx"], "repeat_radial")?)
+                    .unwrap_or(self.session.document().width() * 0.5);
+                let cy = args
+                    .positional
+                    .get(2)
+                    .map(|v| as_number(v, "repeat_radial cy"))
+                    .transpose()?
+                    .or(args.named_num(&["cy"], "repeat_radial")?)
+                    .unwrap_or(self.session.document().height() * 0.5);
+                let step = args
+                    .positional
+                    .get(3)
+                    .map(|v| as_number(v, "repeat_radial step"))
+                    .transpose()?
+                    .or(args.named_num(&["step", "angle"], "repeat_radial")?)
+                    .unwrap_or(360.0 / (count as f64));
+                let orig_ids = ids.clone();
+                for i in 1..count {
+                    let angle = step * (i as f64);
+                    let tf = Transform::rotate_around_deg(angle, cx, cy);
+                    for oid in &orig_ids {
+                        let new_id =
+                            duplicate_element_by_id(self.session.document_mut(), oid, None)?;
+                        apply_world_transform(self.session.document_mut(), &new_id, tf)?;
+                        self.mark_created(new_id.clone());
+                        ids.push(new_id);
+                    }
+                }
+            }
+            "repeat_linear" => {
+                let count_f = args
+                    .positional
+                    .first()
+                    .map(|v| as_number(v, "repeat_linear count"))
+                    .transpose()?
+                    .or(args.named_num(&["count", "n"], "repeat_linear")?)
+                    .ok_or_else(|| "repeat_linear() requires count, dx, dy".to_string())?;
+                let count = count_f.round() as usize;
+                if count == 0 {
+                    return Err("repeat_linear() count must be >= 1".to_string());
+                }
+                let dx = args
+                    .positional
+                    .get(1)
+                    .map(|v| as_number(v, "repeat_linear dx"))
+                    .transpose()?
+                    .or(args.named_num(&["dx"], "repeat_linear")?)
+                    .unwrap_or(0.0);
+                let dy = args
+                    .positional
+                    .get(2)
+                    .map(|v| as_number(v, "repeat_linear dy"))
+                    .transpose()?
+                    .or(args.named_num(&["dy"], "repeat_linear")?)
+                    .unwrap_or(0.0);
+                let orig_ids = ids.clone();
+                for i in 1..count {
+                    let tf = Transform::translate(dx * (i as f64), dy * (i as f64));
+                    for oid in &orig_ids {
+                        let new_id =
+                            duplicate_element_by_id(self.session.document_mut(), oid, None)?;
+                        apply_world_transform(self.session.document_mut(), &new_id, tf)?;
+                        self.mark_created(new_id.clone());
+                        ids.push(new_id);
+                    }
+                }
+            }
+
             other => {
                 return Err(format!(
                     "unknown pipe operator '{other}' at {}:{}",
@@ -2232,6 +2324,55 @@ impl<'a> Evaluator<'a> {
         }
 
         Ok(Value::Elements { ids, explicit_id })
+    }
+
+    fn pipe_clip(&mut self, lhs_ids: &[String], raw_args: &[CallArg]) -> Result<(), String> {
+        if raw_args.len() != 1 {
+            return Err("clip() expects exactly 1 shape or selector argument".to_string());
+        }
+        let arg_expr = &raw_args[0].value;
+        let pre_created_len = self.report.created_ids.len();
+        let clip_val = self.eval_expr(arg_expr)?;
+        let clip_ids = self.resolve_selector_or_elements(&clip_val, "clip")?;
+        if clip_ids.is_empty() {
+            return Err("clip(): clip shape resolved to no elements".to_string());
+        }
+        let inline_temp_ids: Vec<String> = if is_inline_shape_expr(arg_expr) {
+            self.report.created_ids[pre_created_len..].to_vec()
+        } else {
+            Vec::new()
+        };
+
+        let mut combined = Path::new();
+        for cid in &clip_ids {
+            let (wp, _) = element_world_path(self.session.document(), cid)?;
+            combined.append(&wp);
+        }
+
+        let clip_def_id = self.session.document().next_unique_id("__clip");
+        let mut clip_el = Element::new("clipPath");
+        clip_el.set_id(clip_def_id.clone());
+        let mut path_el = Element::new("path");
+        path_el.set_attr("d", combined.to_svg_d(4));
+        clip_el.push_child(path_el);
+        upsert_def_element(self.session.document_mut(), &clip_def_id, clip_el);
+
+        let url = format!("url(#{clip_def_id})");
+        for id in lhs_ids {
+            if let Some(el) = self.session.document_mut().find_by_id_mut(id) {
+                el.set_attr("clip-path", url.clone());
+            }
+            self.mark_modified(id);
+        }
+
+        for temp_id in &inline_temp_ids {
+            if !lhs_ids.contains(temp_id) {
+                self.session.document_mut().remove_by_id(temp_id);
+                self.report.created_ids.retain(|c| c != temp_id);
+                self.stmt_created.remove(temp_id);
+            }
+        }
+        Ok(())
     }
 
     fn pipe_boolean(

@@ -3,16 +3,43 @@
 **A compact, zero-dependency pure-Rust headless Inkscape engine built for AI agents — SVG-native DOM surgery, drop-in Inkscape `--actions` & `--query-all`, path booleans, LPEs, SVG filters, PNG/PDF/SVG export, visual audit sheets, and a 4-tool MCP server in a 1.31 MB binary.**
 
 <p align="center">
-  <img src="assets/showcase_badge.png" alt="inkless — Pure-Rust Headless Inkscape Showcase" width="76%" />
+  <img src="examples/01_celestial_astrolabe.png" alt="Celestial Astrolabe — Rendered in Pure Rust by inkless" width="48%" />
+  <img src="examples/04_tiffany_lotus_rose.png" alt="Tiffany Lotus Rose — Rendered in Pure Rust by inkless" width="48%" />
 </p>
 
-`inkless` replaces headless Inkscape's 140+ MB GTK/Cairo/Pango/Poppler/lib2geom desktop stack with a single **1.31 MB pure-Rust binary** (**0 external crate dependencies**). It is built specifically for AI agents and automated pipelines that need fast, deterministic SVG creation, surgical editing of existing Inkscape documents, exact bounding-box queries, spatial/WCAG lint, and instant visual feedback.
+`inkless` replaces headless Inkscape's 140+ MB GTK/Cairo/Pango/Poppler/lib2geom desktop stack with a single **1.31 MB pure-Rust binary** (**0 external crate dependencies**, **0 system fonts**, **0 GPU**). It is built specifically for AI agents and automated pipelines that need fast, deterministic SVG creation, surgical editing of existing Inkscape documents, exact bounding-box queries, spatial/WCAG lint, and instant visual feedback.
+
+---
+
+## Visual Showcase Gallery
+
+Every example in [`examples/`](examples/README.md) pairs its `.ink` (or `.svg`) source directly with its rendered `.png` output — all produced deterministically by `inkless` with zero external crates:
+
+| Mechanical Chronometer Caliber ([`03_mechanical_chronometer.ink`](examples/03_mechanical_chronometer.ink)) | Alpenglow Alpine Poster ([`02_alpine_twilight_poster.ink`](examples/02_alpine_twilight_poster.ink)) |
+|---|---|
+| <img src="examples/03_mechanical_chronometer.png" alt="Mechanical Chronometer Caliber" width="100%" /> | <img src="examples/02_alpine_twilight_poster.png" alt="Alpenglow Alpine Twilight Poster" width="82%" /> |
+
+### Existing Inkscape SVG DOM Surgery (Before → After)
+Non-destructive surgical editing on an existing multi-layer Inkscape document ([`05_inkscape_source.svg`](examples/05_inkscape_source.svg) + [`05_inkscape_dom_surgery.ink`](examples/05_inkscape_dom_surgery.ink)) — preserving `inkscape:groupmode="layer"`, `<style>` CSS, `<defs>`, and filters while fusing geometry via booleans, applying `fillet` & `powerstroke` LPEs, and asserting WCAG contrast:
+
+| Before (`05_inkscape_source.svg`) | After (`05_inkscape_dom_surgery.ink`) |
+|---|---|
+| <img src="examples/05_inkscape_before.png" alt="Before Inkscape DOM Surgery" width="100%" /> | <img src="examples/05_inkscape_after.png" alt="After Inkscape DOM Surgery" width="100%" /> |
+
+### 2×2 Diagnostic Visual Audit Sheet (`--audit`)
+Built-in 4-quadrant visual verification (Rendered, Wireframe, Bounds & IDs, Lint Heatmap) for vision-capable AI agents ([`01_celestial_astrolabe_audit.png`](examples/01_celestial_astrolabe_audit.png)):
+
+<p align="center">
+  <img src="examples/01_celestial_astrolabe_audit.png" alt="Celestial Astrolabe 2x2 Visual Audit Sheet" width="76%" />
+</p>
+
+See [`examples/README.md`](examples/README.md) for the full gallery and exact reproduction commands.
 
 ---
 
 ## Benchmarks vs. Headless Inkscape
 
-Measured head-to-head on Linux x86\_64 (median of 7 cold starts, exact per-process peak RSS via `os.wait4`, reproducible with `python3 bench/run_bench.py`) against **Inkscape 1.2.2** on [`examples/03_existing_inkscape_doc.svg`](examples/03_existing_inkscape_doc.svg) (600×400 Inkscape SVG with layers, CSS classes, linear gradient, `feDropShadow` filter, shapes, and text):
+Measured head-to-head on Linux x86\_64 (median of 7 cold starts, exact per-process peak RSS via `os.wait4`, reproducible with `python3 bench/run_bench.py`) against **Inkscape 1.2.2** on [`bench/fixtures/inkscape_bench.svg`](bench/fixtures/inkscape_bench.svg) (600×400 Inkscape SVG with layers, CSS classes, linear gradient, `feDropShadow` filter, shapes, and text):
 
 | Task | Headless Inkscape 1.2.2 | **`inkless` v0.1.0** | Speedup | Inkscape RSS | **`inkless` RSS** | RAM Saved |
 |---|---:|---:|---:|---:|---:|---:|
@@ -24,6 +51,7 @@ Measured head-to-head on Linux x86\_64 (median of 7 cold starts, exact per-proce
 | **SVG → PNG (600×400 + gradient + shadow)** | 489.7 ms | **67.8 ms** | **7.2×** | 78.0 MB | **12.1 MB** | **6.4×** |
 | **Multi-Export (PNG + PDF + Plain SVG)** | 548.1 ms | **81.4 ms** | **6.7×** | 79.4 MB | **12.1 MB** | **6.5×** |
 | **Footprint (Binary + Shared Libs)** | 140.9 MB (149 `.so`s) | **1.31 MB** (0 crates) | **107× smaller** | — | — | — |
+| **Token Budget (4-Piece Showcase Suite)** | ~37,105 raw SVG tokens | **~7,652 DSL tokens** | **4.8× fewer** (up to **5.9×**) | — | — | — |
 | **MCP Tool Schema Budget** | — | **4 tools / 2,655 B** | ~660 tokens | — | — | — |
 
 Raw machine-readable results live in [`bench/results.json`](bench/results.json).
@@ -47,29 +75,12 @@ Raw machine-readable results live in [`bench/results.json`](bench/results.json).
   - Pure-Rust LZ77 + Fixed-Huffman DEFLATE **PNG** encoder and **Vector PDF 1.4** exporter.
   - Built-in **2×2 Visual Audit Sheet** (`--audit audit.png`) combining Rendered, Wireframe, Bounds & IDs, and Lint Heatmap in one image for vision-capable agents.
 - **Compact Agent DSL with Inline Spatial & WCAG Assertions (`inkless-dsl`):**
-  - Author new diagrams/badges or surgically edit existing Inkscape SVGs (`select("#shape_a") | union("#shape_b") | fillet(6)`).
-  - Transactional `--strict` mode automatically rolls back and exits with code `3` if any `assert inside(...)`, `assert no_overlap(...)`, `assert bbox(...)`, or `assert contrast(...) >= 4.5` fails.
+  - Author intricate symmetrical compositions (`repeat_radial`, `repeat_linear`, `clip`, focal gradients, `powerstroke`, booleans) or surgically edit existing Inkscape SVGs (`select("#shield_base") | fillet(14)`).
+  - Transactional `--strict` mode automatically rolls back and exits with code `3` if any `assert inside(...)`, `assert no_overlap(...)`, `assert bbox(...)`, `assert contrast(...) >= 4.5`, or `assert lint_clean()` fails.
 - **Deterministic Spatial & Accessibility Linter (`inkless lint`):**
   - Checks `OUT_OF_VIEWBOX`, `TEXT_OVERLAP`, `LOW_CONTRAST` (WCAG 2.1), `DEGENERATE_SHAPE`, `BROKEN_REF`, `UNREFERENCED_DEF`, and `DUPLICATE_ID`.
 - **4-Tool Stdio MCP Server (`inkless mcp`):**
   - Pure-Rust JSON-RPC 2.0 server with **2,655-byte** tool schema (`eval`, `inspect`, `tx`, `export`), fused multi-format export, inline base64 PNG previews/audit sheets, transactional checkpoints, and `--root` path sandboxing.
-
----
-
-## Visual Showcase
-
-### 2×2 Diagnostic Visual Audit Sheet (`--audit`)
-Generated directly from [`examples/01_badge_logo.ink`](examples/01_badge_logo.ink) with zero external crates and zero system fonts:
-
-<p align="center">
-  <img src="assets/showcase_audit.png" alt="inkless 2x2 Visual Audit Sheet" width="84%" />
-</p>
-
-### Multi-Layer Architecture Diagram & Existing SVG DOM Surgery
-
-| Multi-Layer Diagram ([`02_architecture_diagram.ink`](examples/02_architecture_diagram.ink)) | Existing Inkscape SVG Surgery ([`04_svg_surgery.ink`](examples/04_svg_surgery.ink)) |
-|---|---|
-| <img src="assets/showcase_arch.png" alt="Architecture Diagram" width="100%" /> | <img src="assets/showcase_surgery.png" alt="SVG DOM Surgery" width="100%" /> |
 
 ---
 
@@ -90,33 +101,33 @@ cargo build --release --bin inkless
 
 ```bash
 # Exact bounding-box query (matches Inkscape --query-all CSV format)
-inkless examples/03_existing_inkscape_doc.svg --query-all
+inkless examples/05_inkscape_source.svg --query-all
 
 # Export Plain SVG (strips inkscape:/sodipodi: metadata)
-inkless examples/03_existing_inkscape_doc.svg --export-plain-svg -o plain.svg
+inkless examples/05_inkscape_source.svg --export-plain-svg -o plain.svg
 
 # Convert all <text> elements to filled <path> outlines
-inkless examples/03_existing_inkscape_doc.svg --export-text-to-path -o paths.svg
+inkless examples/05_inkscape_source.svg --export-text-to-path -o paths.svg
 
-# Run Inkscape --actions boolean union and export drawing-area PNG
-inkless examples/03_existing_inkscape_doc.svg --batch-process \
-  --actions="select-by-id:shape_a,shape_b;path-union;export-area-drawing;export-filename:fused.png;export-do"
+# Run Inkscape --actions boolean difference and export drawing-area PNG
+inkless examples/05_inkscape_source.svg --batch-process \
+  --actions="select-by-id:planet_body,planet_cut;path-difference;export-area-drawing;export-filename:crescent.png;export-do"
 
 # Single-pass multi-format export (PNG + PDF + Plain SVG + Audit Sheet)
-inkless convert examples/03_existing_inkscape_doc.svg \
+inkless convert examples/05_inkscape_source.svg \
   -o out.png,out.pdf,plain.svg --plain --audit audit.png
 ```
 
 ### 2. Agent DSL: Authoring & Existing SVG Surgery
 
 ```bash
-# Author a badge with booleans, gradients, drop shadow, and WCAG/spatial asserts
-inkless eval examples/01_badge_logo.ink --strict \
-  --out badge.svg,badge.png,badge.pdf --audit audit.png
+# Render the Celestial Astrolabe with strict assertions and a 2x2 audit sheet
+inkless eval examples/01_celestial_astrolabe.ink --strict \
+  --out astrolabe.svg,astrolabe.png,astrolabe.pdf --audit audit.png
 
-# Surgically edit an existing Inkscape SVG while preserving layers & filters
-inkless eval examples/04_svg_surgery.ink --in examples/03_existing_inkscape_doc.svg \
-  --strict --out edited.svg,edited.png
+# Surgically upgrade an existing Inkscape SVG while preserving layers & filters
+inkless eval examples/05_inkscape_dom_surgery.ink --in examples/05_inkscape_source.svg \
+  --strict --out upgraded.svg,upgraded.png
 
 # Compact ~450-token language & CLI reference for LLMs
 inkless spec
@@ -152,7 +163,7 @@ Zero external Rust dependencies (`std`-only across all 8 crates):
 | [`inkless-svg`](crates/inkless-svg) | XML/SVG DOM, Inkscape layers & metadata, CSS cascade, gradients/filters/clips, Inkscape/Plain/Optimized serialization, spatial & WCAG lint |
 | [`inkless-render`](crates/inkless-render) | 4×4 SSAA rasterizer, SVG `<filter>` engine, LZ77+Fixed-Huffman PNG encoder, Vector PDF 1.4 exporter, 2×2 visual audit sheets |
 | [`inkless-actions`](crates/inkless-actions) | Headless Inkscape `--actions` engine, `--query-all`, and transactional `Session` (undo/redo/checkpoint/rollback) |
-| [`inkless-dsl`](crates/inkless-dsl) | Compact pipe & DOM-mutation DSL with inline spatial/accessibility `assert` contracts |
+| [`inkless-dsl`](crates/inkless-dsl) | Compact pipe & DOM-mutation DSL (`repeat_radial`, `repeat_linear`, `clip`, booleans, LPEs) with inline spatial/WCAG `assert` contracts |
 | [`inkless-mcp`](crates/inkless-mcp) | Pure-Rust JSON-RPC 2.0 stdio MCP server (4 tools, 2,655 B schema, `--root` sandboxing) |
 | [`inkless-cli`](crates/inkless-cli) | Drop-in Inkscape CLI + `eval`, `actions`, `inspect`, `lint`, `convert`, `spec`, and `mcp` subcommands |
 

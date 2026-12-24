@@ -134,8 +134,10 @@ def measure_footprint():
 def measure_tokens(tmpdir: Path):
     """Compare DSL token count vs generated SVG token count (approx ~4 chars/token)."""
     tasks = [
-        ("01_badge_logo", ROOT / "examples" / "01_badge_logo.ink"),
-        ("02_architecture_diagram", ROOT / "examples" / "02_architecture_diagram.ink"),
+        ("01_celestial_astrolabe", ROOT / "examples" / "01_celestial_astrolabe.ink"),
+        ("02_alpine_twilight_poster", ROOT / "examples" / "02_alpine_twilight_poster.ink"),
+        ("03_mechanical_chronometer", ROOT / "examples" / "03_mechanical_chronometer.ink"),
+        ("04_tiffany_lotus_rose", ROOT / "examples" / "04_tiffany_lotus_rose.ink"),
     ]
     rows = []
     for name, ink_path in tasks:
@@ -171,8 +173,8 @@ def main():
         print(f"ERROR: build release binary first: cargo build --release --bin inkless", file=sys.stderr)
         sys.exit(1)
 
-    svg_in = str(ROOT / "examples" / "03_existing_inkscape_doc.svg")
-    badge_ink = str(ROOT / "examples" / "01_badge_logo.ink")
+    svg_in = str(ROOT / "bench" / "fixtures" / "inkscape_bench.svg")
+    badge_ink = str(ROOT / "examples" / "01_celestial_astrolabe.ink")
 
     with tempfile.TemporaryDirectory(prefix="inkless_bench_") as td:
         tmp = Path(td)

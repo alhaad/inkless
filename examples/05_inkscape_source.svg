@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   width="900"
+   height="520"
+   viewBox="0 0 900 520"
+   id="svg_mission_patch"
+   inkscape:version="1.2.2">
+  <sodipodi:namedview
+     id="namedview_patch"
+     pagecolor="#0b1020"
+     bordercolor="#666666"
+     inkscape:document-units="px" />
+  <defs id="defs_patch">
+    <linearGradient id="spaceBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="shieldMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.5" />
+    </filter>
+    <style>
+      .mission-title { fill: #e2e8f0; font-size: 36px; font-weight: bold; }
+      .mission-meta { fill: #94a3b8; font-size: 16px; }
+      .draft-tag { fill: #ef4444; font-size: 20px; font-weight: bold; }
+    </style>
+  </defs>
+
+  <g id="layer_backdrop" inkscape:groupmode="layer" inkscape:label="Backdrop">
+    <rect id="bg_canvas" x="0" y="0" width="900" height="520" fill="url(#spaceBg)" />
+    <rect id="main_card" x="48" y="48" width="804" height="424" rx="22" fill="#111827" stroke="#334155" stroke-width="2" filter="url(#cardShadow)" />
+  </g>
+
+  <g id="layer_emblem" inkscape:groupmode="layer" inkscape:label="Mission Emblem">
+    <!-- Unmerged raw draft primitives awaiting boolean surgery & LPE polish -->
+    <polygon id="shield_base" points="220,104 334,148 318,304 220,392 122,304 106,148" fill="url(#shieldMetal)" stroke="#cbd5e1" stroke-width="3" />
+    <circle id="planet_body" cx="220" cy="242" r="64" fill="#64748b" />
+    <circle id="planet_cut" cx="246" cy="222" r="44" fill="#1e293b" />
+    <polygon id="rocket_body" points="220,152 246,232 220,218 194,232" fill="#cbd5e1" />
+    <polygon id="rocket_fin" points="184,244 256,244 220,204" fill="#94a3b8" />
+  </g>
+
+  <g id="layer_copy" inkscape:groupmode="layer" inkscape:label="Mission Copy">
+    <text id="mission_title" class="mission-title" x="410" y="180">ORBITAL-IX</text>
+    <text id="mission_sub" class="mission-meta" x="410" y="218">DRAFT MISSION INSIGNIA (UNMERGED)</text>
+    <rect id="cta_pill" x="410" y="264" width="260" height="46" rx="10" fill="#334155" />
+    <text id="cta_label" class="mission-meta" x="540" y="293" text-anchor="middle">PENDING VECTOR POLISH</text>
+    <rect id="draft_banner" x="624" y="74" width="194" height="36" rx="6" fill="#450a0a" stroke="#ef4444" stroke-width="2" />
+    <text id="draft_watermark" class="draft-tag" x="721" y="99" text-anchor="middle">WIP DRAFT</text>
+  </g>
+</svg>

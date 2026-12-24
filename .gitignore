@@ -3,5 +3,6 @@ Cargo.lock
 *.png
 *.pdf
 !assets/*.png
+!examples/*.png
 bench/out/
 .DS_Store

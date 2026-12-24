@@ -28,18 +28,20 @@ fn showcase_examples_eval_and_export() {
     let out = temp_dir("showcase");
     let root = workspace_root();
 
-    // 1. Badge logo -> SVG + PNG + PDF + Audit PNG
+    // 1. Celestial Astrolabe -> SVG + PNG + PDF + Audit PNG
     let status = Command::new(bin())
         .args([
             "eval",
-            root.join("examples/01_badge_logo.ink").to_str().unwrap(),
+            root.join("examples/01_celestial_astrolabe.ink")
+                .to_str()
+                .unwrap(),
             "--strict",
             "--out",
             &format!(
                 "{},{},{}",
-                out.join("badge.svg").display(),
-                out.join("badge.png").display(),
-                out.join("badge.pdf").display()
+                out.join("astrolabe.svg").display(),
+                out.join("astrolabe.png").display(),
+                out.join("astrolabe.pdf").display()
             ),
             "--audit",
             out.join("audit.png").to_str().unwrap(),
@@ -48,37 +50,70 @@ fn showcase_examples_eval_and_export() {
         .unwrap();
     assert!(status.success());
 
-    let svg = fs::read_to_string(out.join("badge.svg")).unwrap();
+    let svg = fs::read_to_string(out.join("astrolabe.svg")).unwrap();
     assert!(svg.contains("inkscape:groupmode=\"layer\""));
-    let png = fs::read(out.join("badge.png")).unwrap();
+    assert!(svg.contains("<clipPath"));
+    let png = fs::read(out.join("astrolabe.png")).unwrap();
     assert_eq!(&png[0..8], b"\x89PNG\r\n\x1a\n");
-    let pdf = fs::read(out.join("badge.pdf")).unwrap();
+    let pdf = fs::read(out.join("astrolabe.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-1.4"));
     let audit = fs::read(out.join("audit.png")).unwrap();
     assert_eq!(&audit[0..8], b"\x89PNG\r\n\x1a\n");
 
-    // 2. Architecture diagram
+    // 2. Alpine Twilight Poster
     let status = Command::new(bin())
         .args([
             "eval",
-            root.join("examples/02_architecture_diagram.ink")
+            root.join("examples/02_alpine_twilight_poster.ink")
                 .to_str()
                 .unwrap(),
             "--strict",
             "--out",
-            out.join("arch.png").to_str().unwrap(),
+            out.join("poster.svg").to_str().unwrap(),
         ])
         .status()
         .unwrap();
     assert!(status.success());
 
-    // 3. SVG surgery on existing Inkscape document
+    // 3. Mechanical Chronometer Caliber
     let status = Command::new(bin())
         .args([
             "eval",
-            root.join("examples/04_svg_surgery.ink").to_str().unwrap(),
+            root.join("examples/03_mechanical_chronometer.ink")
+                .to_str()
+                .unwrap(),
+            "--strict",
+            "--out",
+            out.join("chrono.svg").to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    // 4. Tiffany Lotus Rose Stained-Glass Medallion
+    let status = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/04_tiffany_lotus_rose.ink")
+                .to_str()
+                .unwrap(),
+            "--strict",
+            "--out",
+            out.join("lotus.svg").to_str().unwrap(),
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    // 5. Surgical DOM upgrade on existing Inkscape document
+    let status = Command::new(bin())
+        .args([
+            "eval",
+            root.join("examples/05_inkscape_dom_surgery.ink")
+                .to_str()
+                .unwrap(),
             "--in",
-            root.join("examples/03_existing_inkscape_doc.svg")
+            root.join("examples/05_inkscape_source.svg")
                 .to_str()
                 .unwrap(),
             "--strict",
@@ -89,8 +124,9 @@ fn showcase_examples_eval_and_export() {
         .unwrap();
     assert!(status.success());
     let surgery_svg = fs::read_to_string(out.join("surgery.svg")).unwrap();
-    assert!(surgery_svg.contains("id=\"shape_a\""));
-    assert!(!surgery_svg.contains("id=\"shape_b\""));
+    assert!(surgery_svg.contains("id=\"shield_base\""));
+    assert!(!surgery_svg.contains("id=\"draft_watermark\""));
+    assert!(!surgery_svg.contains("id=\"planet_cut\""));
 
     let _ = fs::remove_dir_all(&out);
 }
@@ -98,7 +134,7 @@ fn showcase_examples_eval_and_export() {
 #[test]
 fn drop_in_inkscape_flags_and_queries() {
     let out = temp_dir("inkscape_flags");
-    let svg_in = workspace_root().join("examples/03_existing_inkscape_doc.svg");
+    let svg_in = workspace_root().join("bench/fixtures/inkscape_bench.svg");
 
     // --query-all
     let q = Command::new(bin())
