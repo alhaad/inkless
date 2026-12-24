@@ -278,6 +278,10 @@ fn mcp_stdio_end_to_end_session() {
         .spawn()
         .unwrap();
 
+    let out_png_json = out_png
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
     let requests = format!(
         concat!(
             "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{}}}}\n",
@@ -285,7 +289,7 @@ fn mcp_stdio_end_to_end_session() {
             "{{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"eval\",\"arguments\":{{\"code\":\"canvas(w=200,h=100,bg=\\\"#ffffff\\\")\\nbox = rect(20,20,160,60,rx=10) | fill(\\\"#2563eb\\\")\\nassert inside(\\\"box\\\", canvas)\",\"out\":[\"{}\"]}}}}}}\n",
             "{{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{{\"name\":\"inspect\",\"arguments\":{{\"mode\":\"query\"}}}}}}\n"
         ),
-        out_png.display()
+        out_png_json
     );
 
     child
