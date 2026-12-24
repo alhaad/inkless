@@ -12,14 +12,12 @@ use std::fmt::Write as FmtWrite;
 
 use inkless_geom::{LineCap, LineJoin, Path, PathCmd, Point, Transform};
 use inkless_svg::{
-    element_to_path, parse_svg_length_with_ref, Color, CssRule, Document, Element, FillRule,
-    GradientDef, Node, Paint, ResolvedStyle,
+    element_to_path, Color, CssRule, Document, Element, FillRule, GradientDef, Paint, ResolvedStyle,
 };
 
 use crate::raster::{
-    compute_viewport, is_non_rendering_tag, nested_svg_transform, outlined_text_path,
-    parse_attr_length, parse_attr_length_with_fs, sample_stops, symbol_instance_transform,
-    RenderOptions,
+    compute_viewport, is_non_rendering_tag, nested_svg_transform, outlined_text_path_with_family,
+    parse_attr_length, sample_stops, symbol_instance_transform, RenderOptions,
 };
 
 /// Conversion factor from CSS pixels (96 DPI) to PDF points (72 pt/in).
@@ -261,104 +259,20 @@ impl<'a> PdfStreamWriter<'a> {
         resolved: &ResolvedStyle,
         world_transform: Transform,
     ) {
-        let has_tspan = elem.child_elements().any(|c| c.tag == "tspan");
-        if !has_tspan {
-            let base_x = parse_attr_length_with_fs(elem, "x", 0.0, resolved.font_size);
-            let base_y = parse_attr_length_with_fs(elem, "y", 0.0, resolved.font_size);
-            let base_dx = parse_attr_length_with_fs(elem, "dx", 0.0, resolved.font_size);
-            let base_dy = parse_attr_length_with_fs(elem, "dy", 0.0, resolved.font_size);
-            let path = outlined_text_path(
-                &elem.text_content(),
-                resolved.font_size,
-                base_x + base_dx,
-                base_y + base_dy,
-                resolved.text_anchor,
-                resolved.font_weight_bold,
-                resolved.font_style_italic,
-                resolved.letter_spacing,
+        for run in inkless_svg::layout_text_runs(elem, resolved, self.css_rules) {
+            let path = outlined_text_path_with_family(
+                &run.text,
+                run.style.font_size,
+                run.x,
+                run.y,
+                run.anchor,
+                run.style.font_weight_bold,
+                run.style.font_style_italic,
+                run.style.letter_spacing,
+                run.style.font_family,
             );
             if !path.is_empty() {
-                self.emit_shape_path(&path, resolved, world_transform);
-            }
-            return;
-        }
-
-        let base_x = parse_attr_length_with_fs(elem, "x", 0.0, resolved.font_size);
-        let base_y = parse_attr_length_with_fs(elem, "y", 0.0, resolved.font_size);
-        let mut cur_x = base_x + parse_attr_length_with_fs(elem, "dx", 0.0, resolved.font_size);
-        let mut cur_y = base_y + parse_attr_length_with_fs(elem, "dy", 0.0, resolved.font_size);
-
-        for child in &elem.children {
-            match child {
-                Node::Text(t) => {
-                    if !t.trim().is_empty() {
-                        let path = outlined_text_path(
-                            t,
-                            resolved.font_size,
-                            cur_x,
-                            cur_y,
-                            resolved.text_anchor,
-                            resolved.font_weight_bold,
-                            resolved.font_style_italic,
-                            resolved.letter_spacing,
-                        );
-                        if !path.is_empty() {
-                            self.emit_shape_path(&path, resolved, world_transform);
-                        }
-                        let m = inkless_font::measure_text(
-                            t,
-                            resolved.font_size,
-                            cur_x,
-                            cur_y,
-                            resolved.text_anchor,
-                            resolved.letter_spacing,
-                        );
-                        cur_x += m.width;
-                    }
-                }
-                Node::Element(span) if span.tag == "tspan" => {
-                    let span_style = resolved.resolve_child(&span.local_style(self.css_rules));
-                    if let Some(sx) = span
-                        .attr("x")
-                        .and_then(|s| parse_svg_length_with_ref(s, 100.0, span_style.font_size))
-                    {
-                        cur_x = sx;
-                    }
-                    if let Some(sy) = span
-                        .attr("y")
-                        .and_then(|s| parse_svg_length_with_ref(s, 100.0, span_style.font_size))
-                    {
-                        cur_y = sy;
-                    }
-                    cur_x += parse_attr_length_with_fs(span, "dx", 0.0, span_style.font_size);
-                    cur_y += parse_attr_length_with_fs(span, "dy", 0.0, span_style.font_size);
-                    let content = span.text_content();
-                    if !content.is_empty() {
-                        let path = outlined_text_path(
-                            &content,
-                            span_style.font_size,
-                            cur_x,
-                            cur_y,
-                            span_style.text_anchor,
-                            span_style.font_weight_bold,
-                            span_style.font_style_italic,
-                            span_style.letter_spacing,
-                        );
-                        if !path.is_empty() {
-                            self.emit_shape_path(&path, &span_style, world_transform);
-                        }
-                        let m = inkless_font::measure_text(
-                            &content,
-                            span_style.font_size,
-                            cur_x,
-                            cur_y,
-                            span_style.text_anchor,
-                            span_style.letter_spacing,
-                        );
-                        cur_x += m.width;
-                    }
-                }
-                _ => {}
+                self.emit_shape_path(&path, &run.style, world_transform);
             }
         }
     }

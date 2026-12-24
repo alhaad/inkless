@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use inkless_font::text_to_svg_path_d;
+use inkless_font::TextAnchor;
 use inkless_geom::{
     circle_path, ellipse_path, line_path, polygon_path, rect_path, Path, Point, Rect, Transform,
 };
@@ -1081,7 +1081,31 @@ pub fn element_to_path(elem: &Element, resolved_style: &ResolvedStyle) -> Option
     }
 }
 
-fn text_element_to_path(elem: &Element, resolved: &ResolvedStyle) -> Path {
+/// A single laid-out text run produced from an SVG `<text>` element and its `<tspan>` children.
+#[derive(Clone, Debug)]
+pub struct PositionedTextRun {
+    /// Text string to draw for this run.
+    pub text: String,
+    /// Horizontal origin in local element coordinates.
+    pub x: f64,
+    /// Baseline Y coordinate in local element coordinates.
+    pub y: f64,
+    /// Horizontal text anchor to use when laying out this run.
+    pub anchor: TextAnchor,
+    /// Effective resolved style (including per-`<tspan>` overrides).
+    pub style: ResolvedStyle,
+}
+
+/// Resolves an SVG `<text>` element (including inline `<tspan>` children) into positioned runs.
+///
+/// Follows W3C SVG text-chunk anchoring: contiguous inline text and `<tspan>` runs without an
+/// explicit `x` reset are measured together as one chunk so `text-anchor="middle"` and `"end"`
+/// align subscripts, superscripts, and styled inline spans cleanly.
+pub fn layout_text_runs(
+    elem: &Element,
+    resolved: &ResolvedStyle,
+    css_rules: &[CssRule],
+) -> Vec<PositionedTextRun> {
     let base_x = parse_attr_length_with_fs(elem, "x", 0.0, resolved.font_size);
     let base_y = parse_attr_length_with_fs(elem, "y", 0.0, resolved.font_size);
     let base_dx = parse_attr_length_with_fs(elem, "dx", 0.0, resolved.font_size);
@@ -1090,62 +1114,95 @@ fn text_element_to_path(elem: &Element, resolved: &ResolvedStyle) -> Path {
     let has_tspan = elem.child_elements().any(|c| c.tag == "tspan");
     if !has_tspan {
         let content = elem.text_content();
-        let d = text_to_svg_path_d(
-            &content,
-            resolved.font_size,
-            base_x + base_dx,
-            base_y + base_dy,
-            resolved.text_anchor,
-            resolved.font_weight_bold,
-            resolved.font_style_italic,
-            resolved.letter_spacing,
-        );
-        return if d.is_empty() {
-            Path::new()
-        } else {
-            Path::parse_svg(&d).unwrap_or_default()
-        };
+        if content.is_empty() {
+            return Vec::new();
+        }
+        return vec![PositionedTextRun {
+            text: content,
+            x: base_x + base_dx,
+            y: base_y + base_dy,
+            anchor: resolved.text_anchor,
+            style: resolved.clone(),
+        }];
     }
 
-    let mut combined = Path::new();
-    let mut cur_x = base_x + base_dx;
+    struct PendingRun {
+        text: String,
+        rel_x: f64,
+        y: f64,
+        style: ResolvedStyle,
+    }
+
+    let mut out = Vec::new();
+    let mut chunk_origin_x = base_x + base_dx;
+    let mut chunk_anchor = resolved.text_anchor;
+    let mut chunk_adv = 0.0_f64;
     let mut cur_y = base_y + base_dy;
+    let mut pending: Vec<PendingRun> = Vec::new();
+
+    let flush_chunk = |out: &mut Vec<PositionedTextRun>,
+                       pending: &mut Vec<PendingRun>,
+                       origin_x: f64,
+                       adv: f64,
+                       anchor: TextAnchor| {
+        if pending.is_empty() {
+            return;
+        }
+        let shift = match anchor {
+            TextAnchor::Start => 0.0,
+            TextAnchor::Middle => -0.5 * adv,
+            TextAnchor::End => -adv,
+        };
+        for run in pending.drain(..) {
+            out.push(PositionedTextRun {
+                text: run.text,
+                x: origin_x + shift + run.rel_x,
+                y: run.y,
+                anchor: TextAnchor::Start,
+                style: run.style,
+            });
+        }
+    };
 
     for child in &elem.children {
         match child {
             Node::Text(t) => {
-                if !t.trim().is_empty() {
-                    let d = text_to_svg_path_d(
-                        t,
-                        resolved.font_size,
-                        cur_x,
-                        cur_y,
-                        resolved.text_anchor,
-                        resolved.font_weight_bold,
-                        resolved.font_style_italic,
-                        resolved.letter_spacing,
-                    );
-                    if let Ok(p) = Path::parse_svg(&d) {
-                        combined.append(&p);
-                    }
-                    let m = inkless_font::measure_text(
-                        t,
-                        resolved.font_size,
-                        cur_x,
-                        cur_y,
-                        resolved.text_anchor,
-                        resolved.letter_spacing,
-                    );
-                    cur_x += m.width;
+                if t.is_empty() || (t.trim().is_empty() && t.contains('\n')) {
+                    continue;
                 }
+                let m = inkless_font::measure_text_with_family(
+                    t,
+                    resolved.font_size,
+                    0.0,
+                    0.0,
+                    TextAnchor::Start,
+                    resolved.letter_spacing,
+                    resolved.font_family,
+                );
+                pending.push(PendingRun {
+                    text: t.clone(),
+                    rel_x: chunk_adv,
+                    y: cur_y,
+                    style: resolved.clone(),
+                });
+                chunk_adv += m.width;
             }
             Node::Element(span) if span.tag == "tspan" => {
-                let span_style = resolved.resolve_child(&span.local_style(&[]));
+                let span_style = resolved.resolve_child(&span.local_style(css_rules));
                 if let Some(sx) = span
                     .attr("x")
                     .and_then(|s| parse_svg_length_with_ref(s, 100.0, span_style.font_size))
                 {
-                    cur_x = sx;
+                    flush_chunk(
+                        &mut out,
+                        &mut pending,
+                        chunk_origin_x,
+                        chunk_adv,
+                        chunk_anchor,
+                    );
+                    chunk_origin_x = sx;
+                    chunk_adv = 0.0;
+                    chunk_anchor = span_style.text_anchor;
                 }
                 if let Some(sy) = span
                     .attr("y")
@@ -1153,39 +1210,62 @@ fn text_element_to_path(elem: &Element, resolved: &ResolvedStyle) -> Path {
                 {
                     cur_y = sy;
                 }
-                cur_x += parse_attr_length_with_fs(span, "dx", 0.0, span_style.font_size);
+                chunk_adv += parse_attr_length_with_fs(span, "dx", 0.0, span_style.font_size);
                 cur_y += parse_attr_length_with_fs(span, "dy", 0.0, span_style.font_size);
 
                 let content = span.text_content();
                 if !content.is_empty() {
-                    let d = text_to_svg_path_d(
+                    let m = inkless_font::measure_text_with_family(
                         &content,
                         span_style.font_size,
-                        cur_x,
-                        cur_y,
-                        span_style.text_anchor,
-                        span_style.font_weight_bold,
-                        span_style.font_style_italic,
+                        0.0,
+                        0.0,
+                        TextAnchor::Start,
                         span_style.letter_spacing,
+                        span_style.font_family,
                     );
-                    if let Ok(p) = Path::parse_svg(&d) {
-                        combined.append(&p);
-                    }
-                    let m = inkless_font::measure_text(
-                        &content,
-                        span_style.font_size,
-                        cur_x,
-                        cur_y,
-                        span_style.text_anchor,
-                        span_style.letter_spacing,
-                    );
-                    cur_x += m.width;
+                    pending.push(PendingRun {
+                        text: content,
+                        rel_x: chunk_adv,
+                        y: cur_y,
+                        style: span_style,
+                    });
+                    chunk_adv += m.width;
                 }
             }
             _ => {}
         }
     }
 
+    flush_chunk(
+        &mut out,
+        &mut pending,
+        chunk_origin_x,
+        chunk_adv,
+        chunk_anchor,
+    );
+    out
+}
+
+fn text_element_to_path(elem: &Element, resolved: &ResolvedStyle) -> Path {
+    let runs = layout_text_runs(elem, resolved, &[]);
+    let mut combined = Path::new();
+    for run in runs {
+        let d = inkless_font::text_to_svg_path_d_with_family(
+            &run.text,
+            run.style.font_size,
+            run.x,
+            run.y,
+            run.anchor,
+            run.style.font_weight_bold,
+            run.style.font_style_italic,
+            run.style.letter_spacing,
+            run.style.font_family,
+        );
+        if let Ok(p) = Path::parse_svg(&d) {
+            combined.append(&p);
+        }
+    }
     combined
 }
 

@@ -166,7 +166,7 @@ Zero external Rust dependencies (`std`-only across all 8 crates):
 | Crate | Purpose |
 |---|---|
 | [`inkless-geom`](crates/inkless-geom) | 2D transforms, SVG path parser/serializer, analytical Bezier extrema bbox, planar booleans, Minkowski offset, stroke-to-path, LPEs |
-| [`inkless-font`](crates/inkless-font) | Built-in geometric sans-serif vector font (printable ASCII 32–126), metrics, and filled outline `text-to-path` |
+| [`inkless-font`](crates/inkless-font) | Built-in sans-serif & academic serif vector fonts (ASCII + Unicode math, Greek & typographic glyphs), metrics, and filled outline `text-to-path` |
 | [`inkless-svg`](crates/inkless-svg) | XML/SVG DOM, Inkscape layers & metadata, CSS cascade, gradients/filters/clips, Inkscape/Plain/Optimized serialization, spatial & WCAG lint |
 | [`inkless-render`](crates/inkless-render) | 4×4 SSAA rasterizer, SVG `<filter>` engine, LZ77+Fixed-Huffman PNG encoder, Vector PDF 1.4 exporter, 2×2 visual audit sheets |
 | [`inkless-actions`](crates/inkless-actions) | Headless Inkscape `--actions` engine, `--query-all`, and transactional `Session` (undo/redo/checkpoint/rollback) |

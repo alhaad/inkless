@@ -667,12 +667,20 @@ impl<'a> Evaluator<'a> {
             None
         };
 
+        let font = args.named_str(&["font", "font_family"], "canvas")?;
+
         if w <= 0.0 || h <= 0.0 {
             return Err(format!("canvas dimensions must be positive (got {w}x{h})"));
         }
 
         let vb = Rect::from_xywh(0.0, 0.0, w, h);
         self.session.document_mut().set_canvas(w, h, vb);
+        if let Some(f) = font {
+            self.session
+                .document_mut()
+                .root
+                .set_attr("font-family", normalize_font_family(&f));
+        }
 
         if let Some(bg_color) = bg {
             if let Some(existing) = self.session.document_mut().find_by_id_mut(CANVAS_BG_ID) {
@@ -1404,6 +1412,7 @@ impl<'a> Evaluator<'a> {
         let bold = args.named_bool(&["bold"], "text")?.unwrap_or(false);
         let italic = args.named_bool(&["italic"], "text")?.unwrap_or(false);
         let letter_spacing = args.named_num(&["letter_spacing"], "text")?;
+        let font = args.named_str(&["font", "font_family"], "text")?;
 
         let id = self.session.document().next_unique_id("text");
         let mut el = Element::new("text");
@@ -1430,7 +1439,10 @@ impl<'a> Evaluator<'a> {
         if let Some(ls) = letter_spacing {
             el.set_attr("letter-spacing", fmt_coord(ls, 4));
         }
-        el.children.push(Node::Text(content));
+        if let Some(f) = font {
+            el.set_attr("font-family", normalize_font_family(&f));
+        }
+        append_rich_text_children(&mut el, &content, size);
 
         self.append_to_active_container(el);
         self.mark_created(id.clone());
@@ -2661,5 +2673,89 @@ fn eval_binary_values(op: BinOp, lv: &Value, rv: &Value, span: Span) -> Result<V
             Ok(Value::Bool(if op == BinOp::Eq { eq } else { !eq }))
         }
         BinOp::And | BinOp::Or => unreachable!("handled with short-circuiting"),
+    }
+}
+
+/// Parses inline `_{sub}` and `^{sup}` markup in DSL `text(...)` strings and appends standard SVG
+/// `<tspan>` children (with proportional `font-size` and baseline-restoring `dy` offsets).
+/// Plain strings without `_{...}` or `^{...}` remain a single `Node::Text` child.
+fn append_rich_text_children(el: &mut Element, content: &str, base_size: f64) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Kind {
+        Normal,
+        Sub,
+        Sup,
+    }
+
+    let mut segments: Vec<(Kind, String)> = Vec::new();
+    let mut normal = String::new();
+    let bytes = content.as_bytes();
+    let mut i = 0;
+    let mut has_rich = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if (b == b'_' || b == b'^') && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
+            if let Some(rel_end) = content[i + 2..].find('}') {
+                let inner = &content[i + 2..i + 2 + rel_end];
+                if !inner.is_empty() {
+                    if !normal.is_empty() {
+                        segments.push((Kind::Normal, std::mem::take(&mut normal)));
+                    }
+                    let kind = if b == b'_' { Kind::Sub } else { Kind::Sup };
+                    segments.push((kind, inner.to_string()));
+                    has_rich = true;
+                    i += 2 + rel_end + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = content[i..].chars().next().unwrap();
+        normal.push(ch);
+        i += ch.len_utf8();
+    }
+    if !normal.is_empty() {
+        segments.push((Kind::Normal, normal));
+    }
+
+    if !has_rich {
+        el.children.push(Node::Text(content.to_string()));
+        return;
+    }
+
+    let sub_size = base_size * 0.68;
+    let sub_dy = base_size * 0.25;
+    let sup_dy = -base_size * 0.34;
+    let mut cur_dy = 0.0_f64;
+
+    for (kind, text) in segments {
+        let target_dy = match kind {
+            Kind::Normal => 0.0,
+            Kind::Sub => sub_dy,
+            Kind::Sup => sup_dy,
+        };
+        let delta_dy = target_dy - cur_dy;
+        cur_dy = target_dy;
+
+        let mut span = Element::new("tspan");
+        if matches!(kind, Kind::Sub | Kind::Sup) {
+            span.set_attr("font-size", fmt_coord(sub_size, 4));
+            span.set_attr("letter-spacing", "0");
+        }
+        if delta_dy.abs() > 1e-6 {
+            span.set_attr("dy", fmt_coord(delta_dy, 4));
+        }
+        span.children.push(Node::Text(text));
+        el.children.push(Node::Element(span));
+    }
+}
+
+fn normalize_font_family(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "serif" | "latex" | "cm" | "cmr" | "computer modern" | "latin modern" => {
+            "'Latin Modern Roman', 'CMU Serif', 'Computer Modern', Georgia, serif".to_string()
+        }
+        "sans" | "sans-serif" => "sans-serif".to_string(),
+        _ => raw.trim().to_string(),
     }
 }

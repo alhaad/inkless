@@ -12,8 +12,8 @@ pub mod xml;
 
 pub use color::Color;
 pub use dom::{
-    element_to_path, Document, Element, ElementGeom, FilterDef, FilterPrimitive, GradientDef,
-    GradientStop, GradientUnits, Node,
+    element_to_path, layout_text_runs, Document, Element, ElementGeom, FilterDef, FilterPrimitive,
+    GradientDef, GradientStop, GradientUnits, Node, PositionedTextRun,
 };
 pub use lint::{LintIssue, LintSeverity};
 pub use serialize::SvgFormat;
@@ -24,7 +24,7 @@ pub use style::{
 };
 pub use xml::{escape_xml_attr, escape_xml_text, parse_xml, unescape_xml};
 
-pub use inkless_font::TextAnchor;
+pub use inkless_font::{FontFamily, TextAnchor};
 pub use inkless_geom::{LineCap, LineJoin, Path, Point, Rect, Transform};
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ pub const SPEC_TEXT: &str = r##"# inkless spec (zero-GPU SVG / Inkscape engine)
 ## 1. inkless DSL (`inkless eval` / MCP `eval.code`)
 Comments: `#` or `//`. Pipe chains: `expr | op(...) | op(...)`.
 Setup:
-  canvas(w, h, bg="#fff")       use_base("maps/india_political")  # load from Base SVG Library
+  canvas(w, h, bg="#fff", font="sans|serif")  use_base("maps/india_political")  # Base SVG Library
   layer("Name", id="l1")        group("Name") ... end_group()     fit_canvas(pad=0)
   swatch("brand", "#2563eb")    # use via "$brand"
   linear_grad("g1", x1=0, y1=0, x2=1, y2=0, stops=[(0,"#fff"),(1,"$brand")])
@@ -53,7 +53,7 @@ Shapes (assignment `card = rect(...)` sets element `id="card"`):
   ellipse(cx, cy, rx, ry)       line(x1, y1, x2, y2)
   polygon([(x,y),...])          polyline([(x,y),...])
   star(cx, cy, r1, r2, points=5) regpoly(cx, cy, r, sides=6)
-  path("M 0 0 L 10 10 Z")       text("Hi", x=0, y=0, size=16, anchor="start|middle|end", bold=false)
+  path("M 0 0 L 10 10 Z")       text("A_{sub} x^{2}", x=0, y=0, size=16, anchor="start|middle|end", bold=false, italic=false, font="sans|serif")
 
 DOM surgery & Pipes:
   select("#id" | ".class" | "tag")   duplicate("#id", as="new_id")   delete("#id"|".cls")

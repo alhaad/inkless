@@ -312,4 +312,46 @@ mod tests {
         let clip_id = clip_attr.trim_start_matches("url(#").trim_end_matches(')');
         assert!(!doc.resolve_clip_paths(clip_id).is_empty());
     }
+
+    #[test]
+    fn rich_text_subscripts_and_superscripts_anchor_cleanly() {
+        let mut session = Session::new(Document::new(400.0, 200.0));
+        let script = r##"
+            canvas(400, 200, bg="#0f172a")
+            mid = text("HALT_{TM} · 2^{-n}", x=200, y=100, size=20, anchor="middle", bold=true) | fill("#f8fafc")
+            end = text("EQ_{ROBP}", x=360, y=150, size=18, anchor="end") | fill("#f8fafc")
+            assert inside("mid", canvas)
+            assert inside("end", canvas)
+        "##;
+        let report = eval_script(&mut session, script, EvalOptions { strict: true }).unwrap();
+        assert_eq!(report.assertions_passed, 2);
+
+        let doc = session.document();
+        let mid_el = doc.find_by_id("mid").unwrap();
+        let tspans: Vec<_> = mid_el
+            .child_elements()
+            .filter(|e| e.tag == "tspan")
+            .collect();
+        assert_eq!(tspans.len(), 4);
+        assert_eq!(tspans[0].text_content(), "HALT");
+        assert_eq!(tspans[1].text_content(), "TM");
+        assert_eq!(tspans[2].text_content(), " · 2");
+        assert_eq!(tspans[3].text_content(), "-n");
+
+        // Centered chunk bbox should sit symmetrically around x = 200.
+        let mid_geom = doc.query_id("mid").unwrap();
+        let cx = mid_geom.geom_bbox.center().x;
+        assert!(
+            (cx - 200.0).abs() < 3.0,
+            "expected centered around 200, got cx={cx}"
+        );
+
+        // End-anchored chunk should terminate cleanly near x = 360.
+        let end_geom = doc.query_id("end").unwrap();
+        assert!(
+            (end_geom.geom_bbox.max_x - 360.0).abs() < 3.0,
+            "expected max_x near 360, got {}",
+            end_geom.geom_bbox.max_x
+        );
+    }
 }

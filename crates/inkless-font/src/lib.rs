@@ -8,15 +8,29 @@
 mod glyphs;
 mod outline;
 
-use glyphs::{glyph_advance, glyph_for_char, ASCENDER, DESCENDER, LINE_HEIGHT};
+use glyphs::{glyph_advance_family, glyph_for_char_family, ASCENDER, DESCENDER, LINE_HEIGHT};
 use outline::{expand_stroke_to_polygons, polygons_to_svg_path_d};
 
-/// Regular stroke thickness as a fraction of `font_size`.
+/// Regular stroke thickness as a fraction of `font_size` (geometric sans-serif).
 const REGULAR_STROKE_FACTOR: f64 = 0.078;
-/// Bold stroke thickness as a fraction of `font_size`.
+/// Bold stroke thickness as a fraction of `font_size` (geometric sans-serif).
 const BOLD_STROKE_FACTOR: f64 = 0.115;
+/// Regular stroke thickness as a fraction of `font_size` (academic/LaTeX serif).
+const SERIF_REGULAR_STROKE_FACTOR: f64 = 0.056;
+/// Bold stroke thickness as a fraction of `font_size` (academic/LaTeX serif).
+const SERIF_BOLD_STROKE_FACTOR: f64 = 0.092;
 /// Horizontal shear angle for italic text (-12 deg in SVG Y-down, i.e. tops slant right).
 const ITALIC_DEGREES: f64 = 12.0;
+
+/// Built-in vector font family for `inkless`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FontFamily {
+    /// Clean geometric sans-serif (default).
+    #[default]
+    Sans,
+    /// Computer Modern / academic book serif with crisp cap & foot serifs.
+    Serif,
+}
 
 /// SVG-compatible horizontal text anchoring relative to the origin `x`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +92,27 @@ pub fn measure_text(
     anchor: TextAnchor,
     letter_spacing: f64,
 ) -> TextMetrics {
+    measure_text_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        letter_spacing,
+        FontFamily::Sans,
+    )
+}
+
+/// Measures the bounding box and typographic metrics of `text` using the specified [`FontFamily`].
+pub fn measure_text_with_family(
+    text: &str,
+    font_size: f64,
+    x: f64,
+    y: f64,
+    anchor: TextAnchor,
+    letter_spacing: f64,
+    family: FontFamily,
+) -> TextMetrics {
     let font_size = sanitize_size(font_size);
     let x = sanitize_coord(x);
     let y = sanitize_coord(y);
@@ -91,7 +126,7 @@ pub fn measure_text(
 
     for raw_line in text.split('\n') {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let w = measure_line_width(line, font_size, letter_spacing);
+        let w = measure_line_width(line, font_size, letter_spacing, family);
         if w > max_width {
             max_width = w;
         }
@@ -136,18 +171,46 @@ pub fn layout_text(
     italic: bool,
     letter_spacing: f64,
 ) -> TextLayout {
+    layout_text_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        FontFamily::Sans,
+    )
+}
+
+/// Lays out `text` into positioned stroke polylines using the specified [`FontFamily`].
+#[allow(clippy::too_many_arguments)]
+pub fn layout_text_with_family(
+    text: &str,
+    font_size: f64,
+    x: f64,
+    y: f64,
+    anchor: TextAnchor,
+    bold: bool,
+    italic: bool,
+    letter_spacing: f64,
+    family: FontFamily,
+) -> TextLayout {
     let font_size = sanitize_size(font_size);
     let x = sanitize_coord(x);
     let y = sanitize_coord(y);
     let letter_spacing = sanitize_coord(letter_spacing);
 
     let stroke_width = font_size
-        * if bold {
-            BOLD_STROKE_FACTOR
-        } else {
-            REGULAR_STROKE_FACTOR
+        * match (family, bold) {
+            (FontFamily::Sans, false) => REGULAR_STROKE_FACTOR,
+            (FontFamily::Sans, true) => BOLD_STROKE_FACTOR,
+            (FontFamily::Serif, false) => SERIF_REGULAR_STROKE_FACTOR,
+            (FontFamily::Serif, true) => SERIF_BOLD_STROKE_FACTOR,
         };
-    let mut bounds = measure_text(text, font_size, x, y, anchor, letter_spacing);
+    let mut bounds =
+        measure_text_with_family(text, font_size, x, y, anchor, letter_spacing, family);
 
     if font_size == 0.0 {
         return TextLayout {
@@ -168,7 +231,7 @@ pub fn layout_text(
 
     for (line_idx, raw_line) in text.split('\n').enumerate() {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let line_width = measure_line_width(line, font_size, letter_spacing);
+        let line_width = measure_line_width(line, font_size, letter_spacing, family);
         let line_y = y + (line_idx as f64) * LINE_HEIGHT * font_size;
         let mut cursor_x = match anchor {
             TextAnchor::Start => x,
@@ -178,7 +241,7 @@ pub fn layout_text(
 
         let mut chars = line.chars().peekable();
         while let Some(ch) = chars.next() {
-            let glyph = glyph_for_char(ch);
+            let glyph = glyph_for_char_family(ch, family);
             for raw_stroke in &glyph.strokes {
                 let mut points = Vec::with_capacity(raw_stroke.len());
                 for &(gx, gy) in raw_stroke {
@@ -238,7 +301,43 @@ pub fn text_to_outlined_polygons(
     italic: bool,
     letter_spacing: f64,
 ) -> Vec<Vec<(f64, f64)>> {
-    let layout = layout_text(text, font_size, x, y, anchor, bold, italic, letter_spacing);
+    text_to_outlined_polygons_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        FontFamily::Sans,
+    )
+}
+
+/// Expands laid-out glyph strokes into closed filled outline polygons using [`FontFamily`].
+#[allow(clippy::too_many_arguments)]
+pub fn text_to_outlined_polygons_with_family(
+    text: &str,
+    font_size: f64,
+    x: f64,
+    y: f64,
+    anchor: TextAnchor,
+    bold: bool,
+    italic: bool,
+    letter_spacing: f64,
+    family: FontFamily,
+) -> Vec<Vec<(f64, f64)>> {
+    let layout = layout_text_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        family,
+    );
     if layout.strokes.is_empty() || layout.stroke_width <= 0.0 {
         return Vec::new();
     }
@@ -265,19 +364,54 @@ pub fn text_to_svg_path_d(
     italic: bool,
     letter_spacing: f64,
 ) -> String {
-    let polygons =
-        text_to_outlined_polygons(text, font_size, x, y, anchor, bold, italic, letter_spacing);
+    text_to_svg_path_d_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        FontFamily::Sans,
+    )
+}
+
+/// Converts `text` into an SVG `<path d="...">` string using the specified [`FontFamily`].
+#[allow(clippy::too_many_arguments)]
+pub fn text_to_svg_path_d_with_family(
+    text: &str,
+    font_size: f64,
+    x: f64,
+    y: f64,
+    anchor: TextAnchor,
+    bold: bool,
+    italic: bool,
+    letter_spacing: f64,
+    family: FontFamily,
+) -> String {
+    let polygons = text_to_outlined_polygons_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        family,
+    );
     polygons_to_svg_path_d(&polygons)
 }
 
-fn measure_line_width(line: &str, font_size: f64, letter_spacing: f64) -> f64 {
+fn measure_line_width(line: &str, font_size: f64, letter_spacing: f64, family: FontFamily) -> f64 {
     if font_size == 0.0 {
         return 0.0;
     }
     let mut width = 0.0;
     let mut visible_count: usize = 0;
     for ch in line.chars() {
-        let adv = glyph_advance(ch);
+        let adv = glyph_advance_family(ch, family);
         if adv > 0.0 {
             width += adv * font_size;
             visible_count += 1;
@@ -674,5 +808,134 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn unicode_math_and_typographic_glyphs_layout_cleanly() {
+        let notdef_d = text_to_svg_path_d(
+            "\u{4E2D}",
+            24.0,
+            0.0,
+            24.0,
+            TextAnchor::Start,
+            false,
+            false,
+            0.0,
+        );
+        let chars = [
+            '–', '—', '−', '·', '•', '…', '‘', '’', '“', '”', '°', 'Ā', '⊂', '⊆', '⊊', '⊃', '⊇',
+            '⊋', '∈', '∉', '∩', '∪', '∅', '≠', '≟', '≤', '≥', '≈', '≡', '×', '÷', '±', '∞', '∀',
+            '∃', '¬', '∧', '∨', '⊕', '→', '←', '↔', '↑', '↓', '⇒', '⇔', '⁰', '¹', '²', '³', 'ⁿ',
+            'ᵏ', 'ᴬ', 'ᴮ', 'ᴾ', '⁻', '⁺', '₀', '₁', '₂', 'ₚ', 'ₗ', 'ₖ', 'Σ', 'Π', 'Δ', 'Ω', 'Θ',
+            'Λ', 'ε', 'λ', 'π', 'φ',
+        ];
+        for ch in chars {
+            let s = ch.to_string();
+            let layout = layout_text(&s, 100.0, 0.0, 100.0, TextAnchor::Start, false, false, 0.0);
+            let m = layout.bounds;
+            assert!(!layout.strokes.is_empty(), "char {ch:?} has no strokes");
+            for stroke in &layout.strokes {
+                for &(px, py) in &stroke.points {
+                    assert!(
+                        px >= m.min_x - 1.0 && px <= m.max_x + 1.0,
+                        "char {ch:?} x={px} outside [{}, {}]",
+                        m.min_x,
+                        m.max_x
+                    );
+                    assert!(
+                        py >= m.min_y - 1.0 && py <= m.max_y + 1.0,
+                        "char {ch:?} y={py} outside [{}, {}]",
+                        m.min_y,
+                        m.max_y
+                    );
+                }
+            }
+            for bold in [false, true] {
+                let d =
+                    text_to_svg_path_d(&s, 24.0, 0.0, 24.0, TextAnchor::Start, bold, false, 0.0);
+                assert!(d.starts_with('M') && d.ends_with('Z'), "char {ch:?}");
+                assert!(!d.contains("NaN") && !d.contains("inf"));
+                if !bold {
+                    assert_ne!(d, notdef_d, "char {ch:?} fell back to .notdef");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn serif_family_and_radical_glyph_layout_cleanly() {
+        let sans = layout_text_with_family(
+            "PSPACE",
+            24.0,
+            0.0,
+            24.0,
+            TextAnchor::Start,
+            false,
+            false,
+            0.0,
+            FontFamily::Sans,
+        );
+        let serif = layout_text_with_family(
+            "PSPACE",
+            24.0,
+            0.0,
+            24.0,
+            TextAnchor::Start,
+            false,
+            false,
+            0.0,
+            FontFamily::Serif,
+        );
+        // Serif adds cap/foot serif strokes and uses finer academic print stroke weight.
+        assert!(serif.strokes.len() > sans.strokes.len());
+        assert!(serif.stroke_width < sans.stroke_width);
+
+        // Verify all printable ASCII glyphs in Serif fit cleanly inside their em cell.
+        for code in 33u8..=126u8 {
+            let ch = code as char;
+            let s = ch.to_string();
+            let layout = layout_text_with_family(
+                &s,
+                100.0,
+                0.0,
+                100.0,
+                TextAnchor::Start,
+                false,
+                false,
+                0.0,
+                FontFamily::Serif,
+            );
+            let m = layout.bounds;
+            for stroke in &layout.strokes {
+                for &(px, py) in &stroke.points {
+                    assert!(
+                        px >= m.min_x - 1.0 && px <= m.max_x + 1.0,
+                        "serif char {ch:?} x={px} outside [{}, {}]",
+                        m.min_x,
+                        m.max_x
+                    );
+                    assert!(
+                        py >= m.min_y - 1.0 && py <= m.max_y + 1.0,
+                        "serif char {ch:?} y={py} outside [{}, {}]",
+                        m.min_y,
+                        m.max_y
+                    );
+                }
+            }
+        }
+
+        let sqrt_d = text_to_svg_path_d_with_family(
+            "√(t log t)",
+            20.0,
+            0.0,
+            20.0,
+            TextAnchor::Start,
+            true,
+            false,
+            0.0,
+            FontFamily::Serif,
+        );
+        assert!(sqrt_d.starts_with('M') && sqrt_d.ends_with('Z'));
+        assert!(!sqrt_d.contains("NaN") && !sqrt_d.contains("inf"));
     }
 }

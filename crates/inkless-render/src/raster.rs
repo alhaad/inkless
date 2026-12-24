@@ -6,11 +6,11 @@
 //! `userSpaceOnUse`), strokes via `inkless_geom::stroke_to_path`, wireframe mode, and
 //! bounding-box overlays.
 
-use inkless_font::{text_to_outlined_polygons, TextAnchor};
+use inkless_font::TextAnchor;
 use inkless_geom::{rect_path, stroke_to_nonzero_path, Path, Point, Rect, Subpath, Transform};
 use inkless_svg::{
-    element_to_path, parse_svg_length, parse_svg_length_with_ref, Color, CssRule, Document,
-    Element, FillRule, GradientDef, GradientStop, GradientUnits, Node, Paint, ResolvedStyle,
+    element_to_path, parse_svg_length, Color, CssRule, Document, Element, FillRule, GradientDef,
+    GradientStop, GradientUnits, Paint, ResolvedStyle,
 };
 
 use crate::canvas::Pixmap;
@@ -499,118 +499,20 @@ impl<'a> RenderCtx<'a> {
         active_clip: Option<&[u8]>,
         target: &mut Pixmap,
     ) {
-        let has_tspan = elem.child_elements().any(|c| c.tag == "tspan");
-        if !has_tspan {
-            let base_x = parse_attr_length_with_fs(elem, "x", 0.0, resolved.font_size);
-            let base_y = parse_attr_length_with_fs(elem, "y", 0.0, resolved.font_size);
-            let base_dx = parse_attr_length_with_fs(elem, "dx", 0.0, resolved.font_size);
-            let base_dy = parse_attr_length_with_fs(elem, "dy", 0.0, resolved.font_size);
-            let content = elem.text_content();
-            let path = outlined_text_path(
-                &content,
-                resolved.font_size,
-                base_x + base_dx,
-                base_y + base_dy,
-                resolved.text_anchor,
-                resolved.font_weight_bold,
-                resolved.font_style_italic,
-                resolved.letter_spacing,
+        for run in inkless_svg::layout_text_runs(elem, resolved, self.css_rules) {
+            let path = outlined_text_path_with_family(
+                &run.text,
+                run.style.font_size,
+                run.x,
+                run.y,
+                run.anchor,
+                run.style.font_weight_bold,
+                run.style.font_style_italic,
+                run.style.letter_spacing,
+                run.style.font_family,
             );
             if !path.is_empty() {
-                self.render_shape_path(&path, resolved, world_transform, active_clip, target);
-            }
-            return;
-        }
-
-        let base_x = parse_attr_length_with_fs(elem, "x", 0.0, resolved.font_size);
-        let base_y = parse_attr_length_with_fs(elem, "y", 0.0, resolved.font_size);
-        let mut cur_x = base_x + parse_attr_length_with_fs(elem, "dx", 0.0, resolved.font_size);
-        let mut cur_y = base_y + parse_attr_length_with_fs(elem, "dy", 0.0, resolved.font_size);
-
-        for child in &elem.children {
-            match child {
-                Node::Text(t) => {
-                    if !t.trim().is_empty() {
-                        let path = outlined_text_path(
-                            t,
-                            resolved.font_size,
-                            cur_x,
-                            cur_y,
-                            resolved.text_anchor,
-                            resolved.font_weight_bold,
-                            resolved.font_style_italic,
-                            resolved.letter_spacing,
-                        );
-                        if !path.is_empty() {
-                            self.render_shape_path(
-                                &path,
-                                resolved,
-                                world_transform,
-                                active_clip,
-                                target,
-                            );
-                        }
-                        let m = inkless_font::measure_text(
-                            t,
-                            resolved.font_size,
-                            cur_x,
-                            cur_y,
-                            resolved.text_anchor,
-                            resolved.letter_spacing,
-                        );
-                        cur_x += m.width;
-                    }
-                }
-                Node::Element(span) if span.tag == "tspan" => {
-                    let span_style = resolved.resolve_child(&span.local_style(self.css_rules));
-                    if let Some(sx) = span
-                        .attr("x")
-                        .and_then(|s| parse_svg_length_with_ref(s, 100.0, span_style.font_size))
-                    {
-                        cur_x = sx;
-                    }
-                    if let Some(sy) = span
-                        .attr("y")
-                        .and_then(|s| parse_svg_length_with_ref(s, 100.0, span_style.font_size))
-                    {
-                        cur_y = sy;
-                    }
-                    cur_x += parse_attr_length_with_fs(span, "dx", 0.0, span_style.font_size);
-                    cur_y += parse_attr_length_with_fs(span, "dy", 0.0, span_style.font_size);
-
-                    let content = span.text_content();
-                    if !content.is_empty() {
-                        let path = outlined_text_path(
-                            &content,
-                            span_style.font_size,
-                            cur_x,
-                            cur_y,
-                            span_style.text_anchor,
-                            span_style.font_weight_bold,
-                            span_style.font_style_italic,
-                            span_style.letter_spacing,
-                        );
-                        if !path.is_empty() {
-                            self.render_shape_path(
-                                &path,
-                                &span_style,
-                                world_transform,
-                                active_clip,
-                                target,
-                            );
-                        }
-                        let m = inkless_font::measure_text(
-                            &content,
-                            span_style.font_size,
-                            cur_x,
-                            cur_y,
-                            span_style.text_anchor,
-                            span_style.letter_spacing,
-                        );
-                        cur_x += m.width;
-                    }
-                }
-                _ => {}
+                self.render_shape_path(&path, &run.style, world_transform, active_clip, target);
             }
         }
     }
@@ -804,8 +706,43 @@ pub(crate) fn outlined_text_path(
     italic: bool,
     letter_spacing: f64,
 ) -> Path {
-    let polys =
-        text_to_outlined_polygons(text, font_size, x, y, anchor, bold, italic, letter_spacing);
+    outlined_text_path_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        inkless_font::FontFamily::Sans,
+    )
+}
+
+/// Converts outlined vector text polygons directly into a geometric [`Path`] using [`FontFamily`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn outlined_text_path_with_family(
+    text: &str,
+    font_size: f64,
+    x: f64,
+    y: f64,
+    anchor: TextAnchor,
+    bold: bool,
+    italic: bool,
+    letter_spacing: f64,
+    family: inkless_font::FontFamily,
+) -> Path {
+    let polys = inkless_font::text_to_outlined_polygons_with_family(
+        text,
+        font_size,
+        x,
+        y,
+        anchor,
+        bold,
+        italic,
+        letter_spacing,
+        family,
+    );
     let mut path = Path::new();
     for poly in polys {
         if poly.len() < 3 {
@@ -1605,17 +1542,6 @@ pub(crate) fn is_drawable_leaf(tag: &str) -> bool {
 pub(crate) fn parse_attr_length(elem: &Element, name: &str, default: f64) -> f64 {
     elem.attr(name)
         .and_then(parse_svg_length)
-        .unwrap_or(default)
-}
-
-pub(crate) fn parse_attr_length_with_fs(
-    elem: &Element,
-    name: &str,
-    default: f64,
-    font_size: f64,
-) -> f64 {
-    elem.attr(name)
-        .and_then(|s| parse_svg_length_with_ref(s, 100.0, font_size))
         .unwrap_or(default)
 }
 

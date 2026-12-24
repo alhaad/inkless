@@ -24,20 +24,30 @@ pub(crate) struct Glyph {
     pub strokes: Vec<Vec<(f64, f64)>>,
 }
 
-/// Returns the advance width (in em units) for any Unicode scalar value.
-pub(crate) fn glyph_advance(ch: char) -> f64 {
+/// Returns the advance width (in em units) for any Unicode scalar value in the given font family.
+pub(crate) fn glyph_advance_family(ch: char, family: crate::FontFamily) -> f64 {
     match ch {
         '\t' => SPACE_ADVANCE * 4.0,
         c if (c as u32) < 32 => 0.0,
-        _ => glyph_for_char(ch).advance,
+        _ => glyph_for_char_family(ch, family).advance,
     }
 }
 
-/// Looks up the vector glyph for a character.
+/// Looks up the vector glyph for a character in the given font family.
+pub(crate) fn glyph_for_char_family(ch: char, family: crate::FontFamily) -> Glyph {
+    match family {
+        crate::FontFamily::Sans => glyph_for_char(ch),
+        crate::FontFamily::Serif => serif_glyph_for_char(ch),
+    }
+}
+
+/// Looks up the vector glyph for a character (geometric sans-serif).
 ///
-/// Printable ASCII `32..=126` each have a bespoke geometric sans-serif glyph.
-/// Control characters return empty zero-width glyphs (except `\t` which advances
-/// 4 spaces). Non-ASCII characters fall back to the `.notdef` box glyph.
+/// Printable ASCII `32..=126` plus common Unicode typographic, mathematical,
+/// set-theory, logic, arrow, superscript/subscript, and Greek symbols each have
+/// a bespoke geometric sans-serif glyph. Control characters return empty
+/// zero-width glyphs (except `\t` which advances 4 spaces). Unsupported Unicode
+/// characters fall back to the `.notdef` box glyph.
 pub(crate) fn glyph_for_char(ch: char) -> Glyph {
     match ch {
         '\t' => Glyph {
@@ -723,6 +733,658 @@ pub(crate) fn glyph_for_char(ch: char) -> Glyph {
             }
         }
 
+        // --- Typographic punctuation, dashes, dots & quotes ---
+        '\u{2013}' => Glyph {
+            // EN DASH –
+            advance: 0.56,
+            strokes: vec![line(0.08, 0.32, 0.48, 0.32)],
+        },
+        '\u{2014}' => Glyph {
+            // EM DASH —
+            advance: 0.86,
+            strokes: vec![line(0.06, 0.32, 0.80, 0.32)],
+        },
+        '\u{2212}' => Glyph {
+            // MINUS SIGN −
+            advance: 0.58,
+            strokes: vec![line(0.10, 0.34, 0.48, 0.34)],
+        },
+        '\u{00B7}' => Glyph {
+            // MIDDLE DOT ·
+            advance: 0.30,
+            strokes: vec![dot(0.15, 0.34)],
+        },
+        '\u{2022}' => Glyph {
+            // BULLET •
+            advance: 0.40,
+            strokes: vec![ellipse(0.20, 0.34, 0.08, 0.08, 16)],
+        },
+        '\u{2026}' => Glyph {
+            // HORIZONTAL ELLIPSIS …
+            advance: 0.72,
+            strokes: vec![dot(0.14, 0.03), dot(0.36, 0.03), dot(0.58, 0.03)],
+        },
+        '\u{2018}' => Glyph {
+            // LEFT SINGLE QUOTATION MARK ‘
+            advance: 0.26,
+            strokes: vec![cubic(
+                (0.15, 0.72),
+                (0.11, 0.67),
+                (0.10, 0.60),
+                (0.13, 0.52),
+                6,
+            )],
+        },
+        '\u{2019}' => Glyph {
+            // RIGHT SINGLE QUOTATION MARK ’
+            advance: 0.26,
+            strokes: vec![cubic(
+                (0.13, 0.72),
+                (0.16, 0.65),
+                (0.15, 0.58),
+                (0.10, 0.52),
+                6,
+            )],
+        },
+        '\u{201C}' => Glyph {
+            // LEFT DOUBLE QUOTATION MARK “
+            advance: 0.42,
+            strokes: vec![
+                cubic((0.16, 0.72), (0.12, 0.67), (0.11, 0.60), (0.14, 0.52), 6),
+                cubic((0.31, 0.72), (0.27, 0.67), (0.26, 0.60), (0.29, 0.52), 6),
+            ],
+        },
+        '\u{201D}' => Glyph {
+            // RIGHT DOUBLE QUOTATION MARK ”
+            advance: 0.42,
+            strokes: vec![
+                cubic((0.14, 0.72), (0.17, 0.65), (0.16, 0.58), (0.11, 0.52), 6),
+                cubic((0.29, 0.72), (0.32, 0.65), (0.31, 0.58), (0.26, 0.52), 6),
+            ],
+        },
+        '\u{00B0}' => Glyph {
+            // DEGREE SIGN °
+            advance: 0.38,
+            strokes: vec![ellipse(0.19, 0.61, 0.095, 0.095, 20)],
+        },
+        '\u{0100}' => Glyph {
+            // LATIN CAPITAL LETTER A WITH MACRON Ā (e.g. Ā_TM)
+            advance: 0.62,
+            strokes: vec![
+                vec![(0.08, 0.0), (0.31, 0.60), (0.54, 0.0)],
+                line(0.16, 0.21, 0.46, 0.21),
+                line(0.13, 0.73, 0.49, 0.73),
+            ],
+        },
+
+        // --- Set theory & complexity relations ---
+        '\u{2282}' => {
+            // SUBSET OF ⊂
+            let mut s = vec![(0.49, 0.53)];
+            extend(&mut s, arc(0.28, 0.34, 0.18, 0.19, 90.0, 270.0, 16));
+            s.push((0.49, 0.15));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s],
+            }
+        }
+        '\u{2286}' => {
+            // SUBSET OF OR EQUAL TO ⊆
+            let mut s = vec![(0.49, 0.58)];
+            extend(&mut s, arc(0.28, 0.40, 0.18, 0.18, 90.0, 270.0, 16));
+            s.push((0.49, 0.22));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s, line(0.10, 0.09, 0.49, 0.09)],
+            }
+        }
+        '\u{228A}' => {
+            // SUBSET OF WITH NOT EQUAL TO ⊊ (strict subset)
+            let mut s = vec![(0.49, 0.59)];
+            extend(&mut s, arc(0.28, 0.41, 0.18, 0.18, 90.0, 270.0, 16));
+            s.push((0.49, 0.23));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![
+                    s,
+                    line(0.10, 0.09, 0.49, 0.09),
+                    line(0.24, -0.02, 0.37, 0.19),
+                ],
+            }
+        }
+        '\u{2283}' => {
+            // SUPERSET OF ⊃
+            let mut s = vec![(0.11, 0.53)];
+            extend(&mut s, arc(0.32, 0.34, 0.18, 0.19, 90.0, -90.0, 16));
+            s.push((0.11, 0.15));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s],
+            }
+        }
+        '\u{2287}' => {
+            // SUPERSET OF OR EQUAL TO ⊇
+            let mut s = vec![(0.11, 0.58)];
+            extend(&mut s, arc(0.32, 0.40, 0.18, 0.18, 90.0, -90.0, 16));
+            s.push((0.11, 0.22));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s, line(0.11, 0.09, 0.50, 0.09)],
+            }
+        }
+        '\u{228B}' => {
+            // SUPERSET OF WITH NOT EQUAL TO ⊋
+            let mut s = vec![(0.11, 0.59)];
+            extend(&mut s, arc(0.32, 0.41, 0.18, 0.18, 90.0, -90.0, 16));
+            s.push((0.11, 0.23));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![
+                    s,
+                    line(0.11, 0.09, 0.50, 0.09),
+                    line(0.24, -0.02, 0.37, 0.19),
+                ],
+            }
+        }
+        '\u{2208}' => {
+            // ELEMENT OF ∈
+            let mut s = vec![(0.49, 0.54)];
+            extend(&mut s, arc(0.29, 0.34, 0.18, 0.20, 90.0, 270.0, 16));
+            s.push((0.49, 0.14));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s, line(0.12, 0.34, 0.47, 0.34)],
+            }
+        }
+        '\u{2209}' => {
+            // NOT AN ELEMENT OF ∉
+            let mut s = vec![(0.49, 0.54)];
+            extend(&mut s, arc(0.29, 0.34, 0.18, 0.20, 90.0, 270.0, 16));
+            s.push((0.49, 0.14));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![
+                    s,
+                    line(0.12, 0.34, 0.47, 0.34),
+                    line(0.17, 0.06, 0.43, 0.62),
+                ],
+            }
+        }
+        '\u{2229}' => {
+            // INTERSECTION ∩
+            let mut s = vec![(0.12, 0.06), (0.12, 0.40)];
+            extend(&mut s, arc(0.30, 0.40, 0.18, 0.18, 180.0, 0.0, 16));
+            s.push((0.48, 0.06));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s],
+            }
+        }
+        '\u{222A}' => {
+            // UNION ∪
+            let mut s = vec![(0.12, 0.58), (0.12, 0.24)];
+            extend(&mut s, arc(0.30, 0.24, 0.18, 0.18, 180.0, 360.0, 16));
+            s.push((0.48, 0.58));
+            Glyph {
+                advance: 0.60,
+                strokes: vec![s],
+            }
+        }
+        '\u{2205}' => Glyph {
+            // EMPTY SET ∅
+            advance: 0.60,
+            strokes: vec![
+                ellipse(0.30, 0.36, 0.18, 0.27, 28),
+                line(0.12, 0.04, 0.48, 0.68),
+            ],
+        },
+
+        // --- Mathematical & logical operators ---
+        '\u{2260}' => Glyph {
+            // NOT EQUAL TO ≠
+            advance: 0.58,
+            strokes: vec![
+                line(0.10, 0.44, 0.48, 0.44),
+                line(0.10, 0.24, 0.48, 0.24),
+                line(0.16, 0.08, 0.42, 0.60),
+            ],
+        },
+        '\u{225F}' => {
+            // QUESTIONED EQUAL TO ≟ (e.g. P ≟ NP)
+            let mut q = arc(0.29, 0.67, 0.085, 0.075, 165.0, -40.0, 12);
+            let last = *q.last().unwrap();
+            extend(
+                &mut q,
+                cubic(last, (0.33, 0.58), (0.29, 0.57), (0.29, 0.53), 6),
+            );
+            Glyph {
+                advance: 0.60,
+                strokes: vec![
+                    q,
+                    dot(0.29, 0.43),
+                    line(0.10, 0.24, 0.50, 0.24),
+                    line(0.10, 0.08, 0.50, 0.08),
+                ],
+            }
+        }
+        '\u{2264}' => Glyph {
+            // LESS-THAN OR EQUAL TO ≤
+            advance: 0.58,
+            strokes: vec![
+                vec![(0.46, 0.60), (0.12, 0.42), (0.46, 0.24)],
+                line(0.12, 0.10, 0.46, 0.10),
+            ],
+        },
+        '\u{2265}' => Glyph {
+            // GREATER-THAN OR EQUAL TO ≥
+            advance: 0.58,
+            strokes: vec![
+                vec![(0.12, 0.60), (0.46, 0.42), (0.12, 0.24)],
+                line(0.12, 0.10, 0.46, 0.10),
+            ],
+        },
+        '\u{2248}' => {
+            // ALMOST EQUAL TO ≈
+            let wave = |y0: f64| -> Vec<(f64, f64)> {
+                let steps = 16;
+                let mut pts = Vec::with_capacity(steps + 1);
+                for i in 0..=steps {
+                    let t = i as f64 / steps as f64;
+                    pts.push((0.09 + 0.40 * t, y0 + 0.055 * (2.0 * PI * t).sin()));
+                }
+                pts
+            };
+            Glyph {
+                advance: 0.58,
+                strokes: vec![wave(0.44), wave(0.24)],
+            }
+        }
+        '\u{2261}' => Glyph {
+            // IDENTICAL TO ≡
+            advance: 0.58,
+            strokes: vec![
+                line(0.10, 0.50, 0.48, 0.50),
+                line(0.10, 0.34, 0.48, 0.34),
+                line(0.10, 0.18, 0.48, 0.18),
+            ],
+        },
+        '\u{00D7}' => Glyph {
+            // MULTIPLICATION SIGN ×
+            advance: 0.58,
+            strokes: vec![line(0.14, 0.19, 0.44, 0.49), line(0.44, 0.19, 0.14, 0.49)],
+        },
+        '\u{00F7}' => Glyph {
+            // DIVISION SIGN ÷
+            advance: 0.58,
+            strokes: vec![
+                line(0.10, 0.34, 0.48, 0.34),
+                dot(0.29, 0.52),
+                dot(0.29, 0.16),
+            ],
+        },
+        '\u{00B1}' => Glyph {
+            // PLUS-MINUS SIGN ±
+            advance: 0.58,
+            strokes: vec![
+                line(0.12, 0.42, 0.46, 0.42),
+                line(0.29, 0.25, 0.29, 0.59),
+                line(0.12, 0.12, 0.46, 0.12),
+            ],
+        },
+        '\u{221E}' => {
+            // INFINITY ∞ (lemniscate)
+            let steps = 40;
+            let mut pts = Vec::with_capacity(steps + 1);
+            for i in 0..=steps {
+                let t = (i as f64 / steps as f64) * 2.0 * PI;
+                let denom = 1.0 + t.sin().powi(2);
+                let x = 0.40 + 0.30 * t.cos() / denom;
+                let y = 0.34 + 0.30 * t.sin() * t.cos() / denom;
+                pts.push((x, y));
+            }
+            Glyph {
+                advance: 0.80,
+                strokes: vec![pts],
+            }
+        }
+        '\u{2200}' => Glyph {
+            // FOR ALL ∀
+            advance: 0.62,
+            strokes: vec![
+                vec![(0.08, 0.72), (0.31, 0.0), (0.54, 0.72)],
+                line(0.17, 0.46, 0.45, 0.46),
+            ],
+        },
+        '\u{2203}' => Glyph {
+            // THERE EXISTS ∃
+            advance: 0.56,
+            strokes: vec![
+                vec![(0.10, 0.72), (0.46, 0.72), (0.46, 0.0), (0.10, 0.0)],
+                line(0.14, 0.36, 0.46, 0.36),
+            ],
+        },
+        '\u{00AC}' => Glyph {
+            // NOT SIGN ¬
+            advance: 0.58,
+            strokes: vec![vec![(0.10, 0.42), (0.48, 0.42), (0.48, 0.20)]],
+        },
+        '\u{2227}' => Glyph {
+            // LOGICAL AND ∧
+            advance: 0.58,
+            strokes: vec![vec![(0.11, 0.12), (0.29, 0.56), (0.47, 0.12)]],
+        },
+        '\u{2228}' => Glyph {
+            // LOGICAL OR ∨
+            advance: 0.58,
+            strokes: vec![vec![(0.11, 0.56), (0.29, 0.12), (0.47, 0.56)]],
+        },
+        '\u{2295}' => Glyph {
+            // CIRCLED PLUS ⊕
+            advance: 0.66,
+            strokes: vec![
+                ellipse(0.33, 0.34, 0.23, 0.23, 28),
+                line(0.10, 0.34, 0.56, 0.34),
+                line(0.33, 0.11, 0.33, 0.57),
+            ],
+        },
+
+        // --- Arrows ---
+        '\u{2192}' => Glyph {
+            // RIGHTWARDS ARROW →
+            advance: 0.76,
+            strokes: vec![
+                line(0.08, 0.34, 0.68, 0.34),
+                vec![(0.50, 0.50), (0.68, 0.34), (0.50, 0.18)],
+            ],
+        },
+        '\u{2190}' => Glyph {
+            // LEFTWARDS ARROW ←
+            advance: 0.76,
+            strokes: vec![
+                line(0.08, 0.34, 0.68, 0.34),
+                vec![(0.26, 0.50), (0.08, 0.34), (0.26, 0.18)],
+            ],
+        },
+        '\u{2194}' => Glyph {
+            // LEFT RIGHT ARROW ↔
+            advance: 0.82,
+            strokes: vec![
+                line(0.08, 0.34, 0.74, 0.34),
+                vec![(0.24, 0.49), (0.08, 0.34), (0.24, 0.19)],
+                vec![(0.58, 0.49), (0.74, 0.34), (0.58, 0.19)],
+            ],
+        },
+        '\u{2191}' => Glyph {
+            // UPWARDS ARROW ↑ (e.g. EQ_REX↑)
+            advance: 0.48,
+            strokes: vec![
+                line(0.24, 0.04, 0.24, 0.68),
+                vec![(0.10, 0.52), (0.24, 0.68), (0.38, 0.52)],
+            ],
+        },
+        '\u{2193}' => Glyph {
+            // DOWNWARDS ARROW ↓
+            advance: 0.48,
+            strokes: vec![
+                line(0.24, 0.68, 0.24, 0.04),
+                vec![(0.10, 0.20), (0.24, 0.04), (0.38, 0.20)],
+            ],
+        },
+        '\u{21D2}' => Glyph {
+            // RIGHTWARDS DOUBLE ARROW ⇒
+            advance: 0.80,
+            strokes: vec![
+                line(0.08, 0.42, 0.62, 0.42),
+                line(0.08, 0.26, 0.62, 0.26),
+                vec![(0.52, 0.54), (0.72, 0.34), (0.52, 0.14)],
+            ],
+        },
+        '\u{21D4}' => Glyph {
+            // LEFT RIGHT DOUBLE ARROW ⇔
+            advance: 0.86,
+            strokes: vec![
+                line(0.20, 0.42, 0.66, 0.42),
+                line(0.20, 0.26, 0.66, 0.26),
+                vec![(0.28, 0.54), (0.08, 0.34), (0.28, 0.14)],
+                vec![(0.58, 0.54), (0.78, 0.34), (0.58, 0.14)],
+            ],
+        },
+
+        // --- Superscripts (0..3, n, k, A, B, P, -, +) ---
+        '\u{2070}' => Glyph {
+            // SUPERSCRIPT ZERO ⁰
+            advance: 0.38,
+            strokes: vec![ellipse(0.19, 0.55, 0.11, 0.17, 20)],
+        },
+        '\u{00B9}' => Glyph {
+            // SUPERSCRIPT ONE ¹
+            advance: 0.32,
+            strokes: vec![
+                vec![(0.10, 0.64), (0.17, 0.72), (0.17, 0.38)],
+                line(0.09, 0.38, 0.25, 0.38),
+            ],
+        },
+        '\u{00B2}' => {
+            // SUPERSCRIPT TWO ²
+            let mut s = arc(0.19, 0.63, 0.10, 0.095, 160.0, -32.0, 14);
+            s.push((0.08, 0.38));
+            s.push((0.30, 0.38));
+            Glyph {
+                advance: 0.38,
+                strokes: vec![s],
+            }
+        }
+        '\u{00B3}' => {
+            // SUPERSCRIPT THREE ³
+            let mut top = arc(0.18, 0.635, 0.095, 0.085, 155.0, -90.0, 12);
+            top.push((0.15, 0.55));
+            let mut bot = vec![(0.15, 0.55)];
+            extend(&mut bot, arc(0.18, 0.465, 0.105, 0.085, 90.0, -155.0, 12));
+            Glyph {
+                advance: 0.38,
+                strokes: vec![top, bot],
+            }
+        }
+        '\u{207F}' => {
+            // SUPERSCRIPT LATIN SMALL LETTER N ⁿ
+            let mut arch = vec![(0.08, 0.56)];
+            extend(&mut arch, arc(0.19, 0.55, 0.11, 0.09, 180.0, 0.0, 12));
+            arch.push((0.30, 0.38));
+            Glyph {
+                advance: 0.38,
+                strokes: vec![line(0.08, 0.64, 0.08, 0.38), arch],
+            }
+        }
+        '\u{1D4F}' => Glyph {
+            // MODIFIER LETTER SMALL K ᵏ
+            advance: 0.36,
+            strokes: vec![
+                line(0.08, 0.72, 0.08, 0.38),
+                line(0.28, 0.60, 0.08, 0.49),
+                line(0.15, 0.53, 0.29, 0.38),
+            ],
+        },
+        '\u{1D2C}' => Glyph {
+            // MODIFIER LETTER CAPITAL A ᴬ (e.g. Pᴬ)
+            advance: 0.40,
+            strokes: vec![
+                vec![(0.06, 0.38), (0.20, 0.72), (0.34, 0.38)],
+                line(0.11, 0.49, 0.29, 0.49),
+            ],
+        },
+        '\u{1D2E}' => {
+            // MODIFIER LETTER CAPITAL B ᴮ (e.g. Pᴮ)
+            let mut top = vec![(0.08, 0.72), (0.20, 0.72)];
+            extend(&mut top, arc(0.20, 0.64, 0.10, 0.08, 90.0, -90.0, 12));
+            top.push((0.08, 0.56));
+            let mut bot = vec![(0.08, 0.56), (0.21, 0.56)];
+            extend(&mut bot, arc(0.21, 0.47, 0.11, 0.09, 90.0, -90.0, 12));
+            bot.push((0.08, 0.38));
+            Glyph {
+                advance: 0.40,
+                strokes: vec![line(0.08, 0.72, 0.08, 0.38), top, bot],
+            }
+        }
+        '\u{1D3E}' => {
+            // MODIFIER LETTER CAPITAL P ᴾ (e.g. Σ₂ᴾ)
+            let mut bowl = vec![(0.08, 0.72), (0.20, 0.72)];
+            extend(&mut bowl, arc(0.20, 0.625, 0.11, 0.095, 90.0, -90.0, 12));
+            bowl.push((0.08, 0.53));
+            Glyph {
+                advance: 0.38,
+                strokes: vec![line(0.08, 0.72, 0.08, 0.38), bowl],
+            }
+        }
+        '\u{207B}' => Glyph {
+            // SUPERSCRIPT MINUS ⁻
+            advance: 0.32,
+            strokes: vec![line(0.06, 0.55, 0.26, 0.55)],
+        },
+        '\u{207A}' => Glyph {
+            // SUPERSCRIPT PLUS ⁺
+            advance: 0.36,
+            strokes: vec![line(0.07, 0.55, 0.29, 0.55), line(0.18, 0.44, 0.18, 0.66)],
+        },
+
+        // --- Subscripts (0..2, p, L, k) ---
+        '\u{2080}' => Glyph {
+            // SUBSCRIPT ZERO ₀
+            advance: 0.38,
+            strokes: vec![ellipse(0.19, 0.06, 0.11, 0.17, 20)],
+        },
+        '\u{2081}' => Glyph {
+            // SUBSCRIPT ONE ₁
+            advance: 0.32,
+            strokes: vec![
+                vec![(0.10, 0.15), (0.17, 0.23), (0.17, -0.11)],
+                line(0.09, -0.11, 0.25, -0.11),
+            ],
+        },
+        '\u{2082}' => {
+            // SUBSCRIPT TWO ₂
+            let mut s = arc(0.19, 0.14, 0.10, 0.095, 160.0, -32.0, 14);
+            s.push((0.08, -0.11));
+            s.push((0.30, -0.11));
+            Glyph {
+                advance: 0.38,
+                strokes: vec![s],
+            }
+        }
+        '\u{209A}' => Glyph {
+            // LATIN SUBSCRIPT SMALL LETTER P ₚ (e.g. ≤ₚ)
+            advance: 0.36,
+            strokes: vec![
+                line(0.08, 0.18, 0.08, -0.14),
+                ellipse(0.19, 0.07, 0.11, 0.11, 18),
+            ],
+        },
+        '\u{2097}' => Glyph {
+            // LATIN SUBSCRIPT SMALL LETTER L ₗ (e.g. ≤ₗ)
+            advance: 0.24,
+            strokes: vec![line(0.12, 0.24, 0.12, -0.10)],
+        },
+        '\u{2096}' => Glyph {
+            // LATIN SUBSCRIPT SMALL LETTER K ₖ
+            advance: 0.36,
+            strokes: vec![
+                line(0.08, 0.24, 0.08, -0.10),
+                line(0.28, 0.12, 0.08, 0.01),
+                line(0.15, 0.05, 0.29, -0.10),
+            ],
+        },
+
+        // --- Greek letters commonly used in CS & complexity theory ---
+        '\u{03A3}' => Glyph {
+            // GREEK CAPITAL LETTER SIGMA Σ
+            advance: 0.60,
+            strokes: vec![vec![
+                (0.51, 0.72),
+                (0.09, 0.72),
+                (0.36, 0.36),
+                (0.09, 0.0),
+                (0.51, 0.0),
+            ]],
+        },
+        '\u{03A0}' => Glyph {
+            // GREEK CAPITAL LETTER PI Π
+            advance: 0.64,
+            strokes: vec![vec![(0.11, 0.0), (0.11, 0.72), (0.53, 0.72), (0.53, 0.0)]],
+        },
+        '\u{0394}' => Glyph {
+            // GREEK CAPITAL LETTER DELTA Δ
+            advance: 0.64,
+            strokes: vec![vec![(0.08, 0.0), (0.32, 0.72), (0.56, 0.0), (0.08, 0.0)]],
+        },
+        '\u{03A9}' => {
+            // GREEK CAPITAL LETTER OMEGA Ω
+            let mut s = vec![(0.07, 0.0), (0.22, 0.0)];
+            extend(&mut s, arc(0.33, 0.38, 0.23, 0.34, 240.0, -60.0, 28));
+            s.push((0.44, 0.0));
+            s.push((0.59, 0.0));
+            Glyph {
+                advance: 0.66,
+                strokes: vec![s],
+            }
+        }
+        '\u{0398}' => Glyph {
+            // GREEK CAPITAL LETTER THETA Θ
+            advance: 0.68,
+            strokes: vec![
+                ellipse(0.34, 0.36, 0.25, 0.36, 32),
+                line(0.16, 0.36, 0.52, 0.36),
+            ],
+        },
+        '\u{039B}' => Glyph {
+            // GREEK CAPITAL LETTER LAMBDA Λ
+            advance: 0.62,
+            strokes: vec![vec![(0.08, 0.0), (0.31, 0.72), (0.54, 0.0)]],
+        },
+        '\u{03B5}' => {
+            // GREEK SMALL LETTER EPSILON ε
+            let mut top = arc(0.28, 0.39, 0.16, 0.13, 25.0, 270.0, 14);
+            top.push((0.36, 0.26));
+            let mut bot = vec![(0.36, 0.26)];
+            extend(&mut bot, arc(0.28, 0.13, 0.17, 0.13, 90.0, 335.0, 14));
+            Glyph {
+                advance: 0.50,
+                strokes: vec![top, bot],
+            }
+        }
+        '\u{03BB}' => Glyph {
+            // GREEK SMALL LETTER LAMBDA λ
+            advance: 0.52,
+            strokes: vec![vec![(0.11, 0.72), (0.43, 0.0)], line(0.26, 0.38, 0.08, 0.0)],
+        },
+        '\u{03C0}' => Glyph {
+            // GREEK SMALL LETTER PI π
+            advance: 0.58,
+            strokes: vec![
+                line(0.07, 0.52, 0.51, 0.52),
+                line(0.18, 0.52, 0.15, 0.0),
+                line(0.40, 0.52, 0.42, 0.0),
+            ],
+        },
+        '\u{03C6}' => Glyph {
+            // GREEK SMALL LETTER PHI φ
+            advance: 0.58,
+            strokes: vec![
+                ellipse(0.29, 0.26, 0.19, 0.25, 24),
+                line(0.29, 0.62, 0.29, -0.14),
+            ],
+        },
+
+        '\u{221A}' => Glyph {
+            // SQUARE ROOT √
+            advance: 0.60,
+            strokes: vec![vec![
+                (0.06, 0.34),
+                (0.14, 0.38),
+                (0.26, 0.0),
+                (0.50, 0.72),
+                (0.57, 0.72),
+            ]],
+        },
+
         // --- Fallback missing-glyph (.notdef) box ---
         _ => Glyph {
             advance: 0.60,
@@ -735,6 +1397,262 @@ pub(crate) fn glyph_for_char(ch: char) -> Glyph {
             ]],
         },
     }
+}
+
+/// Computer Modern / academic book serif variant of `glyph_for_char`.
+///
+/// Augments Latin uppercase, lowercase, and selected Greek/macron letters with
+/// crisp horizontal cap/foot serifs and vertical arm tips while widening
+/// advance widths symmetrically so serifs stay strictly inside the em cell.
+fn serif_glyph_for_char(ch: char) -> Glyph {
+    let mut g = glyph_for_char(ch);
+    let shift_x = |g: &mut Glyph, dx: f64, extra_adv: f64| {
+        for s in &mut g.strokes {
+            for p in s.iter_mut() {
+                p.0 += dx;
+            }
+        }
+        g.advance += extra_adv;
+    };
+
+    match ch {
+        // Uppercase A..=Z + Ā
+        'A' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.05, 0.0, 0.19, 0.0));
+            g.strokes.push(line(0.49, 0.0, 0.63, 0.0));
+        }
+        '\u{0100}' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.05, 0.0, 0.19, 0.0));
+            g.strokes.push(line(0.49, 0.0, 0.63, 0.0));
+        }
+        'B' | 'D' => {
+            shift_x(&mut g, 0.03, 0.05);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+        }
+        'C' => {
+            shift_x(&mut g, 0.01, 0.02);
+            g.strokes.push(line(0.54, 0.70, 0.54, 0.54));
+        }
+        'E' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.50, 0.72, 0.50, 0.63));
+            g.strokes.push(line(0.51, 0.0, 0.51, 0.09));
+            g.strokes.push(line(0.45, 0.42, 0.45, 0.32));
+        }
+        'F' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.21, 0.0));
+            g.strokes.push(line(0.49, 0.72, 0.49, 0.63));
+            g.strokes.push(line(0.44, 0.42, 0.44, 0.32));
+        }
+        'G' => {
+            shift_x(&mut g, 0.01, 0.03);
+            g.strokes.push(line(0.54, 0.70, 0.54, 0.54));
+            g.strokes.push(line(0.54, 0.35, 0.64, 0.35));
+        }
+        'H' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.20, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.20, 0.0));
+            g.strokes.push(line(0.50, 0.72, 0.64, 0.72));
+            g.strokes.push(line(0.50, 0.0, 0.64, 0.0));
+        }
+        'I' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.08, 0.72, 0.32, 0.72));
+            g.strokes.push(line(0.08, 0.0, 0.32, 0.0));
+        }
+        'J' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.32, 0.72, 0.48, 0.72));
+        }
+        'K' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.20, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.20, 0.0));
+            g.strokes.push(line(0.47, 0.72, 0.61, 0.72));
+            g.strokes.push(line(0.48, 0.0, 0.62, 0.0));
+        }
+        'L' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.20, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.48, 0.0, 0.48, 0.10));
+        }
+        'M' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.20, 0.0));
+            g.strokes.push(line(0.66, 0.72, 0.78, 0.72));
+            g.strokes.push(line(0.64, 0.0, 0.78, 0.0));
+        }
+        'N' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.20, 0.0));
+            g.strokes.push(line(0.50, 0.72, 0.64, 0.72));
+        }
+        'P' => {
+            shift_x(&mut g, 0.03, 0.05);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.21, 0.0));
+        }
+        'R' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.06, 0.0, 0.20, 0.0));
+            g.strokes.push(line(0.49, 0.0, 0.62, 0.0));
+        }
+        'T' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.08, 0.72, 0.08, 0.62));
+            g.strokes.push(line(0.52, 0.72, 0.52, 0.62));
+            g.strokes.push(line(0.21, 0.0, 0.39, 0.0));
+        }
+        'U' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.06, 0.72, 0.20, 0.72));
+            g.strokes.push(line(0.50, 0.72, 0.64, 0.72));
+        }
+        'V' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.04, 0.72, 0.18, 0.72));
+            g.strokes.push(line(0.48, 0.72, 0.62, 0.72));
+        }
+        'W' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.04, 0.72, 0.17, 0.72));
+            g.strokes.push(line(0.71, 0.72, 0.84, 0.72));
+        }
+        'X' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.05, 0.72, 0.19, 0.72));
+            g.strokes.push(line(0.47, 0.72, 0.61, 0.72));
+            g.strokes.push(line(0.05, 0.0, 0.19, 0.0));
+            g.strokes.push(line(0.47, 0.0, 0.61, 0.0));
+        }
+        'Y' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.05, 0.72, 0.19, 0.72));
+            g.strokes.push(line(0.45, 0.72, 0.59, 0.72));
+            g.strokes.push(line(0.24, 0.0, 0.40, 0.0));
+        }
+        'Z' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.10, 0.72, 0.10, 0.63));
+            g.strokes.push(line(0.50, 0.0, 0.50, 0.09));
+        }
+
+        // Lowercase book serifs (a..=z)
+        'a' => {
+            shift_x(&mut g, 0.01, 0.04);
+            g.strokes.push(line(0.42, 0.0, 0.52, 0.0));
+        }
+        'b' => {
+            shift_x(&mut g, 0.02, 0.03);
+            g.strokes.push(line(0.06, 0.74, 0.13, 0.74));
+            g.strokes.push(line(0.07, 0.0, 0.14, 0.0));
+        }
+        'd' => {
+            shift_x(&mut g, 0.01, 0.04);
+            g.strokes.push(line(0.41, 0.74, 0.48, 0.74));
+            g.strokes.push(line(0.44, 0.0, 0.53, 0.0));
+        }
+        'f' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.11, 0.0, 0.27, 0.0));
+        }
+        'h' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.06, 0.74, 0.13, 0.74));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.40, 0.0, 0.52, 0.0));
+        }
+        'i' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.08, 0.52, 0.16, 0.52));
+            g.strokes.push(line(0.07, 0.0, 0.23, 0.0));
+        }
+        'j' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.12, 0.52, 0.21, 0.52));
+        }
+        'k' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.06, 0.74, 0.13, 0.74));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.41, 0.0, 0.53, 0.0));
+        }
+        'l' => {
+            shift_x(&mut g, 0.03, 0.06);
+            g.strokes.push(line(0.08, 0.74, 0.16, 0.74));
+            g.strokes.push(line(0.07, 0.0, 0.23, 0.0));
+        }
+        'm' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.06, 0.52, 0.13, 0.52));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.36, 0.0, 0.48, 0.0));
+            g.strokes.push(line(0.64, 0.0, 0.76, 0.0));
+        }
+        'n' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.06, 0.52, 0.13, 0.52));
+            g.strokes.push(line(0.06, 0.0, 0.18, 0.0));
+            g.strokes.push(line(0.40, 0.0, 0.52, 0.0));
+        }
+        'p' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.06, 0.52, 0.13, 0.52));
+            g.strokes.push(line(0.06, -0.15, 0.18, -0.15));
+        }
+        'q' => {
+            shift_x(&mut g, 0.01, 0.04);
+            g.strokes.push(line(0.41, -0.15, 0.53, -0.15));
+        }
+        'r' => {
+            shift_x(&mut g, 0.02, 0.04);
+            g.strokes.push(line(0.06, 0.52, 0.13, 0.52));
+            g.strokes.push(line(0.06, 0.0, 0.19, 0.0));
+        }
+        'u' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.06, 0.52, 0.13, 0.52));
+            g.strokes.push(line(0.40, 0.52, 0.47, 0.52));
+            g.strokes.push(line(0.43, 0.0, 0.52, 0.0));
+        }
+        'v' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.04, 0.52, 0.15, 0.52));
+            g.strokes.push(line(0.39, 0.52, 0.50, 0.52));
+        }
+        'w' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.04, 0.52, 0.14, 0.52));
+            g.strokes.push(line(0.64, 0.52, 0.74, 0.52));
+        }
+        'x' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.05, 0.52, 0.16, 0.52));
+            g.strokes.push(line(0.38, 0.52, 0.49, 0.52));
+            g.strokes.push(line(0.05, 0.0, 0.16, 0.0));
+            g.strokes.push(line(0.38, 0.0, 0.49, 0.0));
+        }
+        'y' => {
+            shift_x(&mut g, 0.02, 0.05);
+            g.strokes.push(line(0.04, 0.52, 0.15, 0.52));
+            g.strokes.push(line(0.39, 0.52, 0.50, 0.52));
+        }
+        _ => {}
+    }
+
+    g
 }
 
 #[inline]

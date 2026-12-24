@@ -1,6 +1,6 @@
 //! SVG presentation properties, `Paint`, style inheritance, inline style formatting, and CSS rules.
 
-use inkless_font::TextAnchor;
+use inkless_font::{FontFamily, TextAnchor};
 use inkless_geom::{LineCap, LineJoin};
 
 use crate::color::Color;
@@ -178,6 +178,7 @@ pub struct Style {
     pub font_size: Option<f64>,
     pub font_weight_bold: Option<bool>,
     pub font_style_italic: Option<bool>,
+    pub font_family: Option<FontFamily>,
     pub text_anchor: Option<TextAnchor>,
     pub letter_spacing: Option<f64>,
     pub clip_path: Option<String>,
@@ -309,6 +310,9 @@ impl Style {
                 "normal" => self.font_style_italic = Some(false),
                 _ => {}
             },
+            "font-family" => {
+                self.font_family = Some(parse_font_family(val));
+            }
             "text-anchor" => match val.to_ascii_lowercase().as_str() {
                 "start" => self.text_anchor = Some(TextAnchor::Start),
                 "middle" => self.text_anchor = Some(TextAnchor::Middle),
@@ -410,6 +414,9 @@ impl Style {
         if higher.font_style_italic.is_some() {
             self.font_style_italic = higher.font_style_italic;
         }
+        if higher.font_family.is_some() {
+            self.font_family = higher.font_family;
+        }
         if higher.text_anchor.is_some() {
             self.text_anchor = higher.text_anchor;
         }
@@ -440,6 +447,40 @@ impl Style {
     }
 }
 
+fn parse_font_family(val: &str) -> FontFamily {
+    for raw_token in val.split(',') {
+        let tok = raw_token
+            .trim()
+            .trim_matches(|c| c == '\'' || c == '"')
+            .to_ascii_lowercase();
+        if tok.is_empty() {
+            continue;
+        }
+        if tok == "sans-serif"
+            || tok.contains("sans")
+            || tok == "arial"
+            || tok == "helvetica"
+            || tok == "inter"
+        {
+            return FontFamily::Sans;
+        }
+        if tok == "serif"
+            || tok.contains("serif")
+            || tok.contains("computer modern")
+            || tok.contains("latin modern")
+            || tok.contains("cmu")
+            || tok.contains("times")
+            || tok.contains("georgia")
+            || tok.contains("garamond")
+            || tok.contains("palatino")
+            || tok.contains("cambria")
+        {
+            return FontFamily::Serif;
+        }
+    }
+    FontFamily::Sans
+}
+
 /// Concrete resolved SVG presentation properties with SVG specification defaults.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedStyle {
@@ -463,6 +504,7 @@ pub struct ResolvedStyle {
     pub font_size: f64,
     pub font_weight_bold: bool,
     pub font_style_italic: bool,
+    pub font_family: FontFamily,
     pub text_anchor: TextAnchor,
     pub letter_spacing: f64,
     pub clip_path: Option<String>,
@@ -495,6 +537,7 @@ impl Default for ResolvedStyle {
             font_size: 16.0,
             font_weight_bold: false,
             font_style_italic: false,
+            font_family: FontFamily::Sans,
             text_anchor: TextAnchor::Start,
             letter_spacing: 0.0,
             clip_path: None,
@@ -550,6 +593,7 @@ impl ResolvedStyle {
             font_size: local.font_size.unwrap_or(self.font_size),
             font_weight_bold: local.font_weight_bold.unwrap_or(self.font_weight_bold),
             font_style_italic: local.font_style_italic.unwrap_or(self.font_style_italic),
+            font_family: local.font_family.unwrap_or(self.font_family),
             text_anchor: local.text_anchor.unwrap_or(self.text_anchor),
             letter_spacing: local.letter_spacing.unwrap_or(self.letter_spacing),
             clip_path: non_empty(&local.clip_path),
